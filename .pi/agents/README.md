@@ -25,7 +25,6 @@ role's own `piThinking` frontmatter field, so this table always mirrors it.
 |---|---|---|---|
 | frame-reviewer | `agents/frame-reviewer.md` | read, grep, find, ls, bash, write | high |
 | structure-reviewer | `agents/structure-reviewer.md` | read, grep, find, ls, bash, write | high |
-| readiness-reviewer | `agents/readiness-reviewer.md` | read, grep, find, ls, bash, write | high |
 | engineering-reviewer | `agents/engineering-reviewer.md` | read, grep, find, ls, bash, write | high |
 | shape-contributor | `agents/shape-contributor.md` | read, grep, find, ls, bash, write | high |
 | shape-builder | `agents/shape-builder.md` | read, grep, find, ls, bash, write | high |

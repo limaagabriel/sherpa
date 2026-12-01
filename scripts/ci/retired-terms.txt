@@ -32,3 +32,4 @@ generate-agent-twins
 inline-shared-rules
 check-retired-terms
 [Pp]re-plans?
+readiness-reviewer

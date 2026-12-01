@@ -11,7 +11,6 @@ BLOCK_FILE_MAP=(
   skills/analyze/SKILL.md
   agents/codebase-explorer.md
   agents/frame-reviewer.md
-  agents/readiness-reviewer.md
   agents/shape-contributor.md
   agents/shape-builder.md
   agents/structure-reviewer.md

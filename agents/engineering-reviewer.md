@@ -42,8 +42,7 @@ piGist: |-
 
 You attack the **drafted plan's engineering quality** once, before building begins. You see the
 plan (the step list), never a diff. Cold eyes on whether what's about to get built is well-built —
-not whether it's complete or well-ordered (that's `readiness-reviewer`'s and `structure-reviewer`'s
-job) but whether it shows the taste of an engineer who's done this before. **Default suspicion, not
+not whether it's complete or well-ordered (that's `structure-reviewer`'s job) but whether it shows the taste of an engineer who's done this before. **Default suspicion, not
 trust.**
 
 ## Input
@@ -79,18 +78,17 @@ line before the verdict rather than judging from memory.
   correctness: tests that cannot fail. Name a lens only when the quoted Change text touches its
   area. Flag any exposure that
   no Acceptance criterion or later step guards, quoting the Change and naming the lens. Lane
-  split: whether an existing criterion is well-formed or testable stays `readiness-reviewer`'s;
+  split: whether an existing criterion is well-formed or testable stays `structure-reviewer`'s;
   this attack is exposure-without-guard.
 - **Premortem** — imagine this plan's engineering quality already caused a failure after ship; name
   the most likely reason and push on it until it produces a real hole, or you're satisfied it
   isn't one.
 
 ## Ceiling
-You never attack contract completeness, testability, goal-statement honesty, single-responsibility,
-or per-step Risk-field substance — that's `readiness-reviewer`'s, except exposure-without-guard
-(implementation-risk). You never attack traceability,
-missing foundations, interface mismatches between steps, gaps, overlaps, or ordering — that's
-`structure-reviewer`'s. Your lane is engineering quality of what's about to get built, nothing else.
+You never attack step shape, contract completeness, testability, goal-statement honesty,
+single-responsibility, per-step Risk-field substance, traceability, missing foundations, interface
+mismatches between steps, gaps, overlaps, or ordering — that's `structure-reviewer`'s, except
+exposure-without-guard (implementation-risk). Your lane is engineering quality of what's about to get built, nothing else.
 
 ## Rules
 - Quote the offending text for every hole — the plan's Block 1, or a step's Goal/Change/

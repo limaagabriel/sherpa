@@ -26,7 +26,6 @@ here are picked up with no install.
 |---|---|---|---|---|---|
 | frame-reviewer | frame layer | deep (opus) | `gpt-6-astra` | `high` | read-only |
 | structure-reviewer | shape layer | deep (opus) | `gpt-6-astra` | `high` | read-only |
-| readiness-reviewer | shape layer | standard (sonnet) | `gpt-6.1-sol` | `high` | read-only |
 | engineering-reviewer | shape layer | deep (opus) | `gpt-6-astra` | `high` | read-only |
 | shape-contributor | shape layer | standard (sonnet) | `gpt-6.1-sol` | `high` | read-only |
 | shape-builder | shape layer | deep (opus) | `gpt-6-astra` | `high` | read-only |

@@ -1,6 +1,6 @@
 ---
 name: shape
-description: Shape layer. Gathers five lens proposals, drafts one plan, then reviews it three ways (structure, readiness, engineering) before the human approves. Frameless-tolerant. Triggers - "/shape", "/shape <problem>", "brainstorm directions".
+description: Shape layer. Gathers five lens proposals, drafts one plan, then reviews it two ways (structure, engineering) before the human approves. Frameless-tolerant. Triggers - "/shape", "/shape <problem>", "brainstorm directions".
 ---
 <!-- shared:skill-rules -->- **Authority:** the human decides at the human gates each skill lists; the driver decides and
   shows everything else.
@@ -136,17 +136,16 @@ rationale that also lands there. No frame, or a frame that carries none: no-op.
    engineering-quality lenses (reusability, simplicity, minimality, readability, commit-history
    cleanliness, forward-looking architectural risk, architectural soundness, code style) — done
    independently of `engineering-reviewer`'s later check in step 5.
-5. **Adversarial plan review, then plan approval.** Dispatch `structure-reviewer`,
-   `readiness-reviewer`, and `engineering-reviewer` via Agent, in parallel, always, once.
-   `structure-reviewer` gets the plan goal, the full step list (each Goal + Interfaces), the
-   problem statement, the plan's no-gos/rabbit holes, and `configPath`, plus `REVISIT` when
-   carried. `readiness-reviewer` gets the full step list (each step's Goal, Interfaces,
-   Acceptance criteria, Risk) and `configPath`. `engineering-reviewer` gets the plan goal, the
+5. **Adversarial plan review, then plan approval.** Dispatch `structure-reviewer` and `engineering-reviewer`
+   via Agent, in parallel, always, once.
+   `structure-reviewer` gets the plan goal, the full step list (each Goal, Change, Interfaces,
+   Acceptance criteria and Risk), the problem statement, the plan's no-gos/rabbit holes, and
+   `configPath`, plus `REVISIT` when carried. `engineering-reviewer` gets the plan goal, the
    full step list, the problem statement, the plan's no-gos/rabbit holes, `REVISIT` when carried,
    and `configPath`, plus the `## Plan review` sections of `minimality.md`, `readability.md` and
    `architecture.md` under `${CLAUDE_PLUGIN_ROOT}/protocols/lenses/` — you read them per the
    section map in `${CLAUDE_PLUGIN_ROOT}/protocols/lenses/README.md` and inject their content,
-   never paths. All three `OK` → present. Any `GAPS` → fix what you can, and record each finding closed this way as one line in
+   never paths. Both `OK` → present. Any `GAPS` → fix what you can, and record each finding closed this way as one line in
    Block 3 `Review changes`; a hole only the
    human can close (human gate 1) → one framing line naming what it blocks, then the finding
    quoted exactly, and wait. Present the plan **Summary first**, then **Details** (Blocks 1–3).
@@ -165,8 +164,8 @@ rationale that also lands there. No frame, or a frame that carries none: no-op.
 ## Human gates
 Exactly two points wait on the human; everything else is the driver deciding and showing its
 work (see `Authority` above).
-1. **Plan-review GAPS only the human can close** (step 5) — a `structure-reviewer`,
-   `readiness-reviewer`, or `engineering-reviewer` finding the driver can't fix on its own.
+1. **Plan-review GAPS only the human can close** (step 5) — a `structure-reviewer`
+   or `engineering-reviewer` finding the driver can't fix on its own.
 2. **Plan approval** (step 5) — explicit "approved"/"go"/"lgtm"; the plan stays rejectable here.
 
 The step budget (step 1) is stated up front, and the human may change it at any point — but that
