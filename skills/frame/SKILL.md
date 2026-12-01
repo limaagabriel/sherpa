@@ -92,7 +92,8 @@ persisting it is the opt-in `/persist` skill — never automatic.
    reason. Fold the answer into discovery, open questions, or design questions — never an inline
    hedge.
 5. **Critique.** Dispatch `frame-reviewer` (one shot) with the frame, the verbatim
-   task-initiating request, and `configPath`. Fix what `frame-reviewer` found and you can close
+   task-initiating request, and `configPath`. Label the dispatch with its `## Reviewers` row's
+   bold words: `frame-reviewer → problem statement`. Fix what `frame-reviewer` found and you can close
    yourself before the human ever sees the frame, and record each finding closed this way as one
    line in Details `Review changes` (none → "none"). A hole only the human can close stays open —
    don't hide it, carry it into the next step.

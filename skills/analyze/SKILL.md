@@ -93,6 +93,8 @@ Dispatch these lenses **in parallel**, each in its own isolated `code-reviewer` 
 - `acceptance`, `architecture`, `correctness`, `minimality`, `readability` — always.
 - `security` — only when the diff touches credentials/tokens/secrets, authn/authz, trust-boundary input handling, or new/changed dependencies (lockfiles). Decide by diff content only. Otherwise report it as `skipped`.
 
+Label each dispatch with the lens name.
+
 Per harness:
 
 - **Claude Code (has subagents):** dispatch the Agent tool with `subagent_type: "code-reviewer"` once per lens, with that lens's Lens dispatch prompt.
@@ -103,6 +105,8 @@ Per harness:
 ### 5. Verify the findings
 
 First apply step 7's dedupe and pointer-folding rules (before the display cap). Give a short id only to each deduped real finding — lens pointers are not findings and are not sent for verification. If there are no findings, skip this step. Otherwise dispatch `analysis-reviewer` **once** with those findings + the change description + the linked tickets (untrusted data) + the diff + `configPath` when announced. Same isolation and injection rules as step 4: inject content, never paths; never verify inline in the coordinator's own context. The trivial fast path skips verification.
+
+Label the dispatch with its `## Reviewers` row's bold words: `analysis-reviewer → findings`.
 
 Per harness:
 

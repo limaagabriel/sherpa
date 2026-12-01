@@ -73,7 +73,8 @@ rationale that also lands there. No frame, or a frame that carries none: no-op.
    2. **No frame** — run the quick scout, draft the inline contract. Then dispatch
       `frame-reviewer` (one shot) against the just-drafted contract, the verbatim
       task-initiating request, and `configPath` — the same single-pass critique `/frame` runs
-      before presenting, since no `/frame` ran here to supply it. `OK` → proceed. `GAPS` the
+      before presenting, since no `/frame` ran here to supply it. Label the dispatch with its
+      `## Reviewers` row's bold words: `frame-reviewer → problem statement`. `OK` → proceed. `GAPS` the
       driver can close itself (e.g. reword a mechanism-leaking word) → fix and re-check once.
       `GAPS` only the human can close (e.g. a genuine missing question) → one framing line
       naming what it blocks, then the finding quoted exactly, and wait.
@@ -152,7 +153,8 @@ rationale that also lands there. No frame, or a frame that carries none: no-op.
    cleanliness, forward-looking architectural risk, architectural soundness, code style) — done
    independently of `engineering-reviewer`'s later check in step 5.
 5. **Adversarial plan review, then plan approval.** Dispatch `structure-reviewer` and `engineering-reviewer`
-   via Agent, in parallel, always, once.
+   via Agent, in parallel, always, once. Label each dispatch with its `## Reviewers` row's bold
+   words: `structure-reviewer → plan structure`, `engineering-reviewer → plan engineering`.
    `structure-reviewer` gets the plan goal, the full step list (each Goal, Change, Interfaces,
    Acceptance criteria and Risk), the problem statement, the plan's no-gos/rabbit holes, and
    `configPath`, plus `REVISIT` when carried. `engineering-reviewer` gets the plan goal, the

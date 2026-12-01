@@ -11,7 +11,7 @@ The three main skills work in order:
 
 Other skills: `/persist`, `/analyze`, `/triage`, `/restory`, and `/invoke`.
 
-Sherpa also bundles helper agents: codebase-explorer, shape-contributor, shape-builder, step-builder, code-reviewer, analysis-reviewer, engineering-reviewer, and the reviewers.
+Sherpa also bundles helper agents: codebase-explorer, shape-contributor, shape-builder, step-builder, code-reviewer, analysis-reviewer, engineering-reviewer, and the reviewers listed under [Reviewers](#reviewers).
 
 Sherpa offers the tools. You decide the workflow. It is opt-in: nothing runs until you call a skill.
 It keeps nothing in the repo unless you call `/persist`. The optional inventory, a ticket board
@@ -80,7 +80,7 @@ attacks the framing. `/shape` has five `shape-contributor` agents (direct, minim
 gate 2)**, the one gate every run hits. `/implement` then builds one step at a time:
 `step-builder` commits, then `acceptance-reviewer` (did it do the right thing) and
 `correctness-reviewer` (is it done right) check it in parallel. A `BLOCK` or a terminal `UNMET`/`FIX` surfaces to you verbatim; everything else continues
-automatically.
+automatically. Each reviewer's aspect is in [Reviewers](#reviewers).
 
 ## Reviewers
 
@@ -431,6 +431,7 @@ schema and resolution rules: `packs/README.md`.
   and `engineering-reviewer` critique it in parallel.
 - **`/implement`** (build) — runs approved steps; `step-builder` builds and commits each one,
   `acceptance-reviewer` and `correctness-reviewer` check it in parallel.
+- **Reviewers** — one aspect each, listed under [Reviewers](#reviewers).
 - **`codebase-explorer`** / **`/persist`** — cross-cutting: codebase discovery (dispatched directly by
   `/frame` and `/shape`, not a standalone skill), and opt-in persistence: nothing lands in the repo unless you call `/persist`.
 - **`/analyze`** — Pre-review analysis of a branch's changes or a GitHub PR;

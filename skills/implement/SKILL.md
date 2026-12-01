@@ -83,8 +83,10 @@ start here directly. Pressure lives per step (acceptance + correctness); a Valid
      already-built pieces, no new logic) — dispatches `step-builder` at model haiku; any non-trivial
      logic, even small, makes it normal and dispatches at the default model. When in doubt, normal.
    - On `BUILT`, dispatch `acceptance-reviewer` and `correctness-reviewer` in parallel over the
-     step's commit range, for every step alike (mechanical and normal). Brief both with the step's
-     `Goal`, `Change` and `Interfaces`, the current step index, the remaining steps' goals (so each can tell
+     step's commit range, for every step alike (mechanical and normal).
+     Label each dispatch with its `## Reviewers` row's bold words: `acceptance-reviewer → right thing`,
+     `correctness-reviewer → done right`.
+     Brief both with the step's `Goal`, `Change` and `Interfaces`, the current step index, the remaining steps' goals (so each can tell
      whether a failure is covered by a later step), and `configPath` when announced.
      `acceptance-reviewer` also gets the step's `Acceptance criteria` and the `acceptance` lens;
      `correctness-reviewer` gets the `correctness`, `architecture` and `minimality` lenses. Inject
