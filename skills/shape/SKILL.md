@@ -52,6 +52,21 @@ left open): for each one, `shape-builder` — while drafting the plan (step 3) �
 records that resolution plus a one-line why in the plan's Block 3, alongside the precedent/
 rationale that also lands there. No frame, or a frame that carries none: no-op.
 
+## Reviewers
+
+<!-- shared:reviewer-map -->Each reviewer guards one aspect of its stage; the bold words name it.
+
+| Reviewer | Guards | Runs |
+|---|---|---|
+| `frame-reviewer` | **problem statement** — the right problem, discovery done, open questions named, no solution bound | /frame, every run; /shape, only when there is no frame |
+| `structure-reviewer` | **plan structure** — steps trace to the goal, sound order, nothing missing, no overlap; each step has a clear goal tied to the plan goal, does one job, is testable, names a real risk | /shape, every plan |
+| `engineering-reviewer` | **plan engineering** — reuse, simplicity, architecture, readability, commit history | /shape, every plan |
+| `acceptance-reviewer` | **right thing** — every acceptance criterion and promised output met, nothing beyond the step, docs updated | /implement, every step |
+| `correctness-reviewer` | **done right** — correct on normal and edge cases, real tests, no regression, small and simple, fits the architecture, secure when the step touches risky areas | /implement, every step |
+| `code-reviewer` | **one lens** — one angle of review (correctness, security, …), whichever it is given | /analyze, one run per lens that applies |
+| `analysis-reviewer` | **findings** — confirmed, disproved or unverified | /analyze, once after the lens runs, when there are findings (not on a trivial change) |
+<!-- /shared -->
+
 ## Procedure
 1. **Establish `PROBLEM`.**
    1. **Frame in context** — read its contract as-is.

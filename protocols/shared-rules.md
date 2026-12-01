@@ -1,6 +1,7 @@
 # Shared rules
 
-Source of truth for rule blocks duplicated (with drift) across skills and agents.
+Source of truth for rule blocks duplicated (with drift) across skills and agents, and for the
+reviewer map stamped into README.md.
 `scripts/agents/build-rules.sh` stamps each `## <block>` section below into the files mapped to
 it in `BLOCK_FILE_MAP`, between `<!-- shared:<block> -->` / `<!-- /shared -->` markers. Edit here,
 then re-run that script — never hand-edit the marker region in a target file. The block is **not**
@@ -81,3 +82,16 @@ Your return closes with exactly one of:
 - `FIX <list>` — mechanical issues the step-builder folds into its commit; each with `file:line` + a
   one-line fix. Or
 - `BLOCK <list>` — issues that need a human call before proceeding; each with `file:line` + why.
+
+## reviewer-map
+Each reviewer guards one aspect of its stage; the bold words name it.
+
+| Reviewer | Guards | Runs |
+|---|---|---|
+| `frame-reviewer` | **problem statement** — the right problem, discovery done, open questions named, no solution bound | /frame, every run; /shape, only when there is no frame |
+| `structure-reviewer` | **plan structure** — steps trace to the goal, sound order, nothing missing, no overlap; each step has a clear goal tied to the plan goal, does one job, is testable, names a real risk | /shape, every plan |
+| `engineering-reviewer` | **plan engineering** — reuse, simplicity, architecture, readability, commit history | /shape, every plan |
+| `acceptance-reviewer` | **right thing** — every acceptance criterion and promised output met, nothing beyond the step, docs updated | /implement, every step |
+| `correctness-reviewer` | **done right** — correct on normal and edge cases, real tests, no regression, small and simple, fits the architecture, secure when the step touches risky areas | /implement, every step |
+| `code-reviewer` | **one lens** — one angle of review (correctness, security, …), whichever it is given | /analyze, one run per lens that applies |
+| `analysis-reviewer` | **findings** — confirmed, disproved or unverified | /analyze, once after the lens runs, when there are findings (not on a trivial change) |
