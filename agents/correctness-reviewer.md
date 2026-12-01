@@ -1,6 +1,6 @@
 ---
 name: correctness-reviewer
-description: Build-layer step reviewer, read-only. Is the step done right: correctness, architecture, minimality, security, tests. Never judges acceptance.
+description: Build-layer step reviewer, read-only. Is the step done right; correctness, architecture, minimality, security, tests. Never judges acceptance.
 tools: Read, Grep, Glob, Bash, Write
 model: sonnet
 effort: high

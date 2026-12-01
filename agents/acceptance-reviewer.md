@@ -1,6 +1,6 @@
 ---
 name: acceptance-reviewer
-description: Build-layer step reviewer, read-only. Did the step do the right thing: acceptance criteria, produces entries, nothing beyond scope.
+description: Build-layer step reviewer, read-only. Did the step do the right thing; acceptance criteria, produces entries, nothing beyond scope.
 tools: Read, Grep, Glob, Bash, Write
 model: sonnet
 effort: high
