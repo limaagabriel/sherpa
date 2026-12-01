@@ -20,10 +20,10 @@ approval" and "ask right then" in the skill you were invoked as. Protocol versio
      `## Analysis`; a failed earlier run → `last-run` / `## Last run`.
    - `## Answers` holds the user's replies, all rounds. It is theirs.
 3. **Resume, never start over.** If the ticket already has a section for your own layer, continue
-   it: keep its discovery, apply every answer, keep unanswered questions with their ids, number
-   new questions after the highest id, and re-run the layer's reviewers.
+   it: keep its landscape and discovery, apply every answer, keep unanswered questions with their
+   ids, number new questions after the highest id, and re-run the layer's reviewers.
 4. **Per stage.**
-   - Frame: the task is the ticket.
+   - Frame: the task is the ticket. The links in the ticket body are where Orient's climb starts.
    - Shape: the problem is the frame section. Earlier implement work exists when the ticket already
      has an implementation section, or when the worktree's branch (cwd) already has commits past
      the repo's default branch (check with `git log <default>..HEAD`, where `<default>` is that
