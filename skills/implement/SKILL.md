@@ -5,10 +5,12 @@ description: Build layer. Builds an approved plan from /shape (or a bare task ar
 <!-- shared:skill-rules -->- **Authority:** the human decides at the human gates each skill lists; the driver decides and
   shows everything else.
 - **Narrate only on task changes.** One short sentence when the *task* changes; stay silent between
-  tool calls otherwise.
-- **Questions:** a prose walk in three lines — *found* (what turned up, in user-observable terms),
-  *which means* (why there's a choice), *so* (the hand-off) — then `AskUserQuestion`, each option's
-  description one clause naming its downstream consequence (distinct from the label),
+  tool calls otherwise. Show evidence only where a skill says to: compact, information only, never a
+  wait.
+- **Questions:** a prose walk in three lines — *found* (what turned up, in
+  user-observable terms — state the fact itself in one or two lines; never point at a file, table or
+  finding the reader has not been shown), *which means* (why there's a choice), *so* (the hand-off)
+  — then `AskUserQuestion`, each option's description one clause naming its downstream consequence (distinct from the label),
   recommended option first. A pure preference question skips the walk. Skip the introduction for a
   surface the reader already showed they know. The test for any human-facing prose: the reader
   must be able to act on it without opening the code — otherwise introduce or translate the term.
@@ -87,7 +89,7 @@ start here directly. Pressure lives per step (acceptance + quality); a Validate 
      `## Severity`, `## Deep-pass triggers` only) — plus the step's `Goal` as the change
      description, the step's diff, and `configPath` when announced. Lens findings labelled `Blocking`
      join the quality `FIX` items in one fold-in brief, deduped by `file:line`, each item naming its
-     source. Non-`Blocking` lens findings are printed, not acted on. The ledger records the lenses run.
+     source. Non-`Blocking` lens findings are recorded for the Run report Details, not acted on. The ledger records the lenses run.
    - **Skill guardrails** (every step, mechanical ones too — a guardrail is the user's rule, not a risk
      call). On `BUILT`, when `configPath` is announced, run `/invoke <skill> <args>` for each `skill` entry from
      `guardrails/list.sh <configPath> step skill`, with the step's range. A skill that
@@ -99,33 +101,34 @@ start here directly. Pressure lives per step (acceptance + quality); a Validate 
       may answer a lens item with `REBUTTED <finding> — <file:line evidence>` instead of changing
       code; the re-check re-dispatches the same lenses with the rebuttals, and re-runs `/invoke` for each skill
       guardrail that failed, updating its ledger `GUARDRAIL` line. Still failing after that (a lens
-      that still holds its finding counts) → stop: one framing line naming what it blocks, then
+      that still holds its finding counts) → stop: print the Run report Summary, then one framing line naming what it blocks, then
       the finding quoted exactly; offer `/shape` in one declinable line, passing the framing line,
       the quoted finding, and the step's Goal as `REVISIT`.
-   b. `BLOCK` → stop the same way: one framing line, then the finding quoted exactly; offer `/shape`
+   b. `BLOCK` → stop the same way: the Run report Summary, one framing line, then the finding quoted exactly; offer `/shape`
       in one declinable line, passing the framing line, the quoted finding, and the step's Goal
       as `REVISIT`.
    c. Every `ACCEPTANCE: MET` + `PASS` → next step.
-   d. Any reviewer output containing `recommend /shape revisit` → stop, surface the same way, offer
+   d. Any reviewer output containing `recommend /shape revisit` → stop, surface the same way (Run report Summary first), offer
       `/shape` in one declinable line, passing the framing line, the quoted finding, and the step's
       Goal as `REVISIT`.
    e. `STALE <anchor>` (a pre-dispatch miss from the pre-flight check above) → stop the same way:
-      one framing line naming what it blocks, then the finding quoted exactly; no `step-builder`
+      the Run report Summary, one framing line naming what it blocks, then the finding quoted exactly; no `step-builder`
       dispatch happens for that step; offer `/shape` in one declinable line, passing the framing
       line, the quoted finding, and the step's Goal as `REVISIT`.
 4. **Validate.** Once every step is built with no open `BLOCK`, run these in order. Any fail →
-   stop: one framing line, then the quoted output; offer a one-step fix as `/implement <fix>` (its
+   stop: print the Run report Summary, then one framing line, then the quoted output; offer a one-step fix as `/implement <fix>` (its
    own approval gate) in one declinable line.
    1. **Process audit.** Every plan step has a ledger row ending `PASS` with all lines `MET`.
       `git log --reverse --format=%H <base>..HEAD` equals the ledger's final SHAs in order,
       skipping `NO-COMMIT` rows (no missing, extra or reordered commit). `git status --short` equals
-      the run's first `UNCOMMITTED BEFORE STEP`. Any `Guardrails: setup error` row fails. Print the
-      ledger table, then `PROCESS: pass|fail <reason>`.
+      the run's first `UNCOMMITTED BEFORE STEP`. Any `Guardrails: setup error` row fails. Record
+      `PROCESS: pass|fail <reason>` and the ledger table for the Run report Details.
    2. **Guardrails**, when `configPath` is announced. Run
       `bash <plugin root>/scripts/guardrails/run.sh <configPath> end` (exit 1 and exit 2 both fail).
       Then run `/invoke <skill> <args>` for each `skill` entry from
-      `guardrails/list.sh <configPath> end skill`; a skill fails when its report names any failure or blocking finding. Print
-      `GUARDRAIL <name>: pass|fail` per skill and `GUARDRAILS: pass|fail` overall.
+      `guardrails/list.sh <configPath> end skill`; a skill fails when its report names any failure or blocking finding. Record
+      `GUARDRAIL <name>: pass|fail` per skill and `GUARDRAILS: pass|fail` overall for the Run report
+      Details.
    3. **Goal check.** Run the plan's Block 3 "how it's verified" once — execute whatever part of the
       test plan is re-runnable as-is; treat anything that needs a human to observe the end state as
       a manual checklist item. Never fabricate a pass for something you didn't actually check. Then
@@ -134,11 +137,29 @@ start here directly. Pressure lives per step (acceptance + quality); a Validate 
       that check is textually the same command/check as one already run for Block 3, don't run it
       twice — run it once and print a note saying so, e.g. "same check as Block 3, ran once." A
       `done when` check that is manual (per `/shape`'s own "manual only with a stated reason"
-      allowance) routes to the same manual-checklist-item handling used above. Print the result as
-      `GOAL: <check> → pass|fail`.
+      allowance) routes to the same manual-checklist-item handling used above. Record the result as
+      `GOAL: <check> → pass|fail` for the Run report Details.
    Bare-task runs do 1 and 2, skip 3 (no plan goal statement to check).
 
 ## Done when
 Every step built, no open `BLOCK` or `STALE`, and Validate passed: process audit, end
-guardrails, and (with a plan) the goal check. Present the per-step results; offer `/persist` if
-wanted.
+guardrails, and (with a plan) the goal check. Print the Run report; offer `/persist` if wanted.
+
+## Run report
+Print one **Run report** at the end and at every stop, **Summary first** (under `--unattended`,
+after the `STATUS:` line), then **Details**. The run's printed output is this report plus, at a
+stop, its framing line and quoted finding. At a stop the order is: Summary, framing line, quoted
+finding, then Details (a stop before Validate has only the ledger and the non-`Blocking`
+findings).
+- **Summary** (about 12 lines, plain words, no sherpa-internal names — no slot names, block
+  numbers, anchors, ledger terms or verdict words): the progress line; one line per step — what it
+  changed and its short SHA — failed or stopped steps first; what differed from the plan (a
+  fold-in, a rebuttal, a deviation), else "everything else matched the plan"; what is left to
+  check by hand. It only restates Details, never adds to it.
+- **Progress line**, one of: `<k> of <N> steps accepted; stopped at step <k+1> (committed, not
+  accepted | not started): <its Goal in plain words>.` at a step stop (verdicts a, b, d, e);
+  `All <N> steps accepted; stopped at validation: <check>.` at a Validate stop;
+  `All <N> steps accepted; validation passed.` at the end.
+- **Details**: the ledger table, the `PROCESS`, `GUARDRAIL` and `GOAL` lines Validate recorded,
+  the manual checklist items, and the non-`Blocking` lens findings.
+- The stop's finding is quoted exactly.

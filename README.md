@@ -86,8 +86,22 @@ automatically.
 
 A printed frame or plan still uses a few sherpa terms. Here is what each one means.
 
-**Summary and Details.** A frame and a plan both open with a plain **Summary** of about 12 lines.
+**Summary and Details.** A frame and a plan both open with a plain **Summary**: about 15 lines plus up to 3 per open question for a frame, about 12 lines plus choice lines for a plan.
 The full record follows under **Details**. The Summary only restates the Details in simple words.
+
+**Directions considered.** Before it drafts a plan, `/shape` prints one row per lens: the idea and
+its main cost, in a few words. It is for information. Nothing waits on you. It is skipped in
+unattended runs and when you gave a direction.
+
+**Choices.** Each design choice in a plan reads `chose X over Y — why`. The plan Summary lists up
+to five, and the Details list them all. When the plan review changed something, the Summary says
+so in up to two lines.
+
+**Run report.** `/implement` prints one report at the end and at every stop, the **Summary** first:
+a progress line (how many steps are accepted and where it stopped), one line per step with its
+short commit id, what differed from the plan, and what is left to check by hand. The **Details**
+follow: the ledger table, the validation results, the manual checklist items and the lens findings
+that did not block. At a stop the order is Summary, framing line, exact finding, then Details.
 
 **The problem statement** (in a frame). One sentence with five parts:
 
