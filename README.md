@@ -97,6 +97,12 @@ unattended runs and when you gave a direction.
 to five, and the Details list them all. When the plan review changed something, the Summary says
 so in up to two lines.
 
+**Run report.** `/implement` prints one report at the end and at every stop, the **Summary** first:
+a progress line (how many steps are accepted and where it stopped), one line per step with its
+short commit id, what differed from the plan, and what is left to check by hand. The **Details**
+follow: the ledger table, the validation results, the manual checklist items and the lens findings
+that did not block. At a stop the order is Summary, framing line, exact finding, then Details.
+
 **The problem statement** (in a frame). One sentence with five parts:
 
 | Part | Plain meaning |
