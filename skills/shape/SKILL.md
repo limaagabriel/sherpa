@@ -69,7 +69,8 @@ rationale that also lands there. No frame, or a frame that carries none: no-op.
 
 ## Procedure
 1. **Establish `PROBLEM`.**
-   1. **Frame in context** — read its contract as-is.
+   1. **Frame in context** — read its contract as-is, and its landscape when it carries one: the
+      landscape travels with the discovery summary to contributors and `shape-builder`.
    2. **No frame** — run the quick scout, draft the inline contract. Then dispatch
       `frame-reviewer` (one shot) against the just-drafted contract, the verbatim
       task-initiating request, and `configPath` — the same single-pass critique `/frame` runs
@@ -94,7 +95,8 @@ rationale that also lands there. No frame, or a frame that carries none: no-op.
    `DIRECTION` is bound, say in one line that contributors were skipped and go to step 3.
    Otherwise dispatch five `shape-contributor` agents via Agent, in parallel, one per lens:
    direct, minimality, correctness, robustness, naive. Each gets `PROBLEM` (with its no-gos and rabbit
-   holes), the discovery summary, `HANDOFF`, `configPath`, and its lens: its name, the `Owns` line and
+   holes), the discovery summary (with the frame's landscape when there is one), `HANDOFF`,
+   `configPath`, and its lens: its name, the `Owns` line and
    the `## Proposing` section of `${CLAUDE_PLUGIN_ROOT}/protocols/lenses/<lens>.md`, read per the
    section map in `${CLAUDE_PLUGIN_ROOT}/protocols/lenses/README.md` and injected as content, never
    a path. Read each proposal file once, then print a `Directions considered` table before
@@ -104,7 +106,8 @@ rationale that also lands there. No frame, or a frame that carries none: no-op.
    fallback) fills its row from the inline text and is kept for step 3. Information only, no
    wait: dispatch the builder in the same turn. Skip the table when `DIRECTION` skipped the
    contributors, and under `--unattended`.
-3. **Draft.** Dispatch `shape-builder` via Agent with `PROBLEM`, the discovery summary,
+3. **Draft.** Dispatch `shape-builder` via Agent with `PROBLEM`, the discovery summary (with the frame's landscape when
+   there is one),
    `TARGET_DIR`, the design questions, the step budget (stated in step 1), `DIRECTION` when bound,
    `REVISIT` when carried, the proposals (the paths from the `WROTE` lines, or the inline
    proposals; none when step 2 was skipped), `HANDOFF` and `configPath`. It weighs each
