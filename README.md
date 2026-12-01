@@ -11,7 +11,7 @@ The three main skills work in order:
 
 Other skills: `/persist`, `/analyze`, `/triage`, `/restory`, and `/invoke`.
 
-Sherpa also bundles helper agents: codebase-explorer, shape-contributor, shape-builder, step-builder, code-reviewer, analysis-reviewer, engineering-reviewer, and the reviewers.
+Sherpa also bundles helper agents: codebase-explorer, shape-contributor, shape-builder, step-builder, code-reviewer, analysis-reviewer, engineering-reviewer, and the reviewers listed under [Reviewers](#reviewers).
 
 Sherpa offers the tools. You decide the workflow. It is opt-in: nothing runs until you call a skill.
 It keeps nothing in the repo unless you call `/persist`. The optional inventory, a ticket board
@@ -49,10 +49,10 @@ dir, in the read-only agents), and start a new thread. Verify with `/frame` — 
 | Skill | Does | Start here when |
 |---|---|---|
 | `/frame <task>` | Scout, bind a problem statement, ask questions as they arise, compose + present a frame, get a cold-eyes critique. | the task is fuzzy or has design calls |
-| `/shape <task>` | Five lens contributors each sketch a light proposal, `shape-builder` weighs them into one plan — step budget stated up front — then it gets critiqued three ways (structure, readiness, engineering) in parallel, and waits for your one approval. | the problem's framed (or clear enough) |
-| `/implement <task>` | Build each step (step-builder + quality reviewer), with pressure per step. | it's one obvious change |
+| `/shape <task>` | Five lens contributors each sketch a light proposal, `shape-builder` weighs them into one plan — step budget stated up front — then it gets critiqued two ways (structure, engineering) in parallel, and waits for your one approval. | the problem's framed (or clear enough) |
+| `/implement <task>` | Build each step (step-builder + acceptance and correctness reviewers), with pressure per step. | it's one obvious change |
 | `/persist` | Write the in-context frame or plan to disk so a later session can resume. | you want to save or resume |
-| `/analyze` | Pre-review analysis of a branch's changes or a GitHub PR; opens with a short context briefing, then lens findings checked by `analysis-reviewer`, plus a verdict. | you want a pre-PR or pre-merge second opinion |
+| `/analyze` | Pre-review analysis of a branch's changes or a GitHub PR; opens with a short context briefing, then each lens's findings checked by `analysis-reviewer`, plus a verdict. | you want a pre-PR or pre-merge second opinion |
 | `/triage` | Categorize all PR review feedback (makes sense / questionable / push back / needs clarification), flag lessons for AGENTS.md. | you got PR feedback and want to sort it before acting |
 | `/restory` | Rewrite the current branch's messy commits into a clean, logical sequence; same end tree, fewer/better commits. | your branch history needs tidying before a PR |
 | `/invoke <name\|path> [args]` | Run a pack skill (`skills/<name>/SKILL.md`) or any markdown file as a skill; no args lists the pack skills. | a project pack ships a skill you want to run |
@@ -64,7 +64,7 @@ does the minimum to proceed — never re-running the layer above.
 /frame add rate limiting to the public API   # fuzzy → frame it first
    → scouts, asks a few questions, presents a frame
 /shape                                       # five contributors, one drafted plan
-   → critiques it three ways, then presents the plan, waits for your approval
+   → critiques it two ways, then presents the plan, waits for your approval
 /implement                                   # build them, reviewed per step
 ```
 
@@ -74,13 +74,28 @@ does the minimum to proceed — never re-running the layer above.
 
 `/frame` scouts, binds a problem statement, and asks questions as they arise; `frame-reviewer`
 attacks the framing. `/shape` has five `shape-contributor` agents (direct, minimality, correctness, robustness, naive) each sketch a light proposal, then `shape-builder` weighs them into one plan, which gets attacked in parallel by
-`structure-reviewer` (how the steps relate), `readiness-reviewer` (each step's own contract), and
+`structure-reviewer` (how the steps relate and each step's own contract) and
 `engineering-reviewer` (plan-level engineering quality) — a gap only you can close waits on you
 (human gate 1) — before presenting the plan and waiting for **your explicit approval (human
 gate 2)**, the one gate every run hits. `/implement` then builds one step at a time:
-`step-builder` commits, then `quality-reviewer` checks it against both quality and its acceptance
-criteria. A `BLOCK` or a terminal `UNMET`/`FIX` surfaces to you verbatim; everything else continues
-automatically.
+`step-builder` commits, then `acceptance-reviewer` (did it do the right thing) and
+`correctness-reviewer` (is it done right) check it in parallel. A `BLOCK` or a terminal `UNMET`/`FIX` surfaces to you verbatim; everything else continues
+automatically. Each reviewer's aspect is in [Reviewers](#reviewers).
+
+## Reviewers
+
+<!-- shared:reviewer-map -->Each reviewer guards one aspect of its stage; the bold words name it.
+
+| Reviewer | Guards | Runs |
+|---|---|---|
+| `frame-reviewer` | **problem statement** — the right problem, discovery done, open questions named, no solution bound | /frame, every run; /shape, only when there is no frame |
+| `structure-reviewer` | **plan structure** — steps trace to the goal, sound order, nothing missing, no overlap; each step has a clear goal tied to the plan goal, does one job, is testable, names a real risk | /shape, every plan |
+| `engineering-reviewer` | **plan engineering** — reuse, simplicity, architecture, readability, commit history | /shape, every plan |
+| `acceptance-reviewer` | **right thing** — every acceptance criterion and promised output met, nothing beyond the step, docs updated | /implement, every step |
+| `correctness-reviewer` | **done right** — correct on normal and edge cases, real tests, no regression, small and simple, fits the architecture, secure when the step touches risky areas | /implement, every step |
+| `code-reviewer` | **one lens** — one angle of review (correctness, security, …), whichever it is given | /analyze, one run per lens that applies |
+| `analysis-reviewer` | **findings** — confirmed, disproved or unverified | /analyze, once after the lens runs, when there are findings (not on a trivial change) |
+<!-- /shared -->
 
 ## Reading a frame and a plan
 
@@ -100,8 +115,7 @@ so in up to two lines.
 **Run report.** `/implement` prints one report at the end and at every stop, the **Summary** first:
 a progress line (how many steps are accepted and where it stopped), one line per step with its
 short commit id, what differed from the plan, and what is left to check by hand. The **Details**
-follow: the ledger table, the validation results, the manual checklist items and the lens findings
-that did not block. At a stop the order is Summary, framing line, exact finding, then Details.
+follow: the ledger table, the validation results and the manual checklist items. At a stop the order is Summary, framing line, exact finding, then Details.
 
 **The problem statement** (in a frame). One sentence with five parts:
 
@@ -413,10 +427,11 @@ schema and resolution rules: `packs/README.md`.
 ## Components
 
 - **`/frame`** (frame) — scout + bind a problem statement; `frame-reviewer` gives it cold eyes.
-- **`/shape`** (shape) — `shape-contributor` agents sketch proposals and `shape-builder` drafts the plan (the contributors are skipped when you state a direction); `structure-reviewer`, `readiness-reviewer`,
+- **`/shape`** (shape) — `shape-contributor` agents sketch proposals and `shape-builder` drafts the plan (the contributors are skipped when you state a direction); `structure-reviewer`
   and `engineering-reviewer` critique it in parallel.
 - **`/implement`** (build) — runs approved steps; `step-builder` builds and commits each one,
-  `quality-reviewer` checks it.
+  `acceptance-reviewer` and `correctness-reviewer` check it in parallel.
+- **Reviewers** — one aspect each, listed under [Reviewers](#reviewers).
 - **`codebase-explorer`** / **`/persist`** — cross-cutting: codebase discovery (dispatched directly by
   `/frame` and `/shape`, not a standalone skill), and opt-in persistence: nothing lands in the repo unless you call `/persist`.
 - **`/analyze`** — Pre-review analysis of a branch's changes or a GitHub PR;
@@ -434,7 +449,7 @@ schema and resolution rules: `packs/README.md`.
 
 ```
 skills/        /frame, /shape, /implement, /persist, /analyze, /triage, /restory, /invoke, using-sherpa
-agents/        codebase-explorer, frame-reviewer, structure-reviewer, readiness-reviewer, engineering-reviewer, shape-contributor, shape-builder, step-builder, quality-reviewer, code-reviewer, analysis-reviewer
+agents/        codebase-explorer, frame-reviewer, structure-reviewer, engineering-reviewer, shape-contributor, shape-builder, step-builder, acceptance-reviewer, correctness-reviewer, code-reviewer, analysis-reviewer
 protocols/harness/  Codex CLI and pi harness equivalence tables
 protocols/unattended.md  rules for the headless runs the inventory loop starts (protocol=1)
 packs/         project-pack template + docs

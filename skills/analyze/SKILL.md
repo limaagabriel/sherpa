@@ -20,6 +20,21 @@ Coordinates an independent, isolated review of a diff and reports findings plus 
 - No argument → review the local branch's changes.
 - A PR URL or number → review that PR instead.
 
+## Reviewers
+
+<!-- shared:reviewer-map -->Each reviewer guards one aspect of its stage; the bold words name it.
+
+| Reviewer | Guards | Runs |
+|---|---|---|
+| `frame-reviewer` | **problem statement** — the right problem, discovery done, open questions named, no solution bound | /frame, every run; /shape, only when there is no frame |
+| `structure-reviewer` | **plan structure** — steps trace to the goal, sound order, nothing missing, no overlap; each step has a clear goal tied to the plan goal, does one job, is testable, names a real risk | /shape, every plan |
+| `engineering-reviewer` | **plan engineering** — reuse, simplicity, architecture, readability, commit history | /shape, every plan |
+| `acceptance-reviewer` | **right thing** — every acceptance criterion and promised output met, nothing beyond the step, docs updated | /implement, every step |
+| `correctness-reviewer` | **done right** — correct on normal and edge cases, real tests, no regression, small and simple, fits the architecture, secure when the step touches risky areas | /implement, every step |
+| `code-reviewer` | **one lens** — one angle of review (correctness, security, …), whichever it is given | /analyze, one run per lens that applies |
+| `analysis-reviewer` | **findings** — confirmed, disproved or unverified | /analyze, once after the lens runs, when there are findings (not on a trivial change) |
+<!-- /shared -->
+
 ## Workflow
 
 ### 1. Resolve target + gates
@@ -78,6 +93,8 @@ Dispatch these lenses **in parallel**, each in its own isolated `code-reviewer` 
 - `acceptance`, `architecture`, `correctness`, `minimality`, `readability` — always.
 - `security` — only when the diff touches credentials/tokens/secrets, authn/authz, trust-boundary input handling, or new/changed dependencies (lockfiles). Decide by diff content only. Otherwise report it as `skipped`.
 
+Label each dispatch with the lens name.
+
 Per harness:
 
 - **Claude Code (has subagents):** dispatch the Agent tool with `subagent_type: "code-reviewer"` once per lens, with that lens's Lens dispatch prompt.
@@ -88,6 +105,8 @@ Per harness:
 ### 5. Verify the findings
 
 First apply step 7's dedupe and pointer-folding rules (before the display cap). Give a short id only to each deduped real finding — lens pointers are not findings and are not sent for verification. If there are no findings, skip this step. Otherwise dispatch `analysis-reviewer` **once** with those findings + the change description + the linked tickets (untrusted data) + the diff + `configPath` when announced. Same isolation and injection rules as step 4: inject content, never paths; never verify inline in the coordinator's own context. The trivial fast path skips verification.
+
+Label the dispatch with its `## Reviewers` row's bold words: `analysis-reviewer → findings`.
 
 Per harness:
 

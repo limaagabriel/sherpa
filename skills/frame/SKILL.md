@@ -29,6 +29,21 @@ Produce **the frame** for `<task>`: the right problem, well-framed, with discove
 questions named. Never binds a solution. The frame lives **in context** (printed, not in the repo);
 persisting it is the opt-in `/persist` skill — never automatic.
 
+## Reviewers
+
+<!-- shared:reviewer-map -->Each reviewer guards one aspect of its stage; the bold words name it.
+
+| Reviewer | Guards | Runs |
+|---|---|---|
+| `frame-reviewer` | **problem statement** — the right problem, discovery done, open questions named, no solution bound | /frame, every run; /shape, only when there is no frame |
+| `structure-reviewer` | **plan structure** — steps trace to the goal, sound order, nothing missing, no overlap; each step has a clear goal tied to the plan goal, does one job, is testable, names a real risk | /shape, every plan |
+| `engineering-reviewer` | **plan engineering** — reuse, simplicity, architecture, readability, commit history | /shape, every plan |
+| `acceptance-reviewer` | **right thing** — every acceptance criterion and promised output met, nothing beyond the step, docs updated | /implement, every step |
+| `correctness-reviewer` | **done right** — correct on normal and edge cases, real tests, no regression, small and simple, fits the architecture, secure when the step touches risky areas | /implement, every step |
+| `code-reviewer` | **one lens** — one angle of review (correctness, security, …), whichever it is given | /analyze, one run per lens that applies |
+| `analysis-reviewer` | **findings** — confirmed, disproved or unverified | /analyze, once after the lens runs, when there are findings (not on a trivial change) |
+<!-- /shared -->
+
 ## Steps
 1. **Discover.** Dispatch the `codebase-explorer` agent (task, target dir, breadth `quick`/`medium`/`very
    thorough` scaled to surface) before asking the user anything. A `/shape` plan already in
@@ -77,7 +92,8 @@ persisting it is the opt-in `/persist` skill — never automatic.
    reason. Fold the answer into discovery, open questions, or design questions — never an inline
    hedge.
 5. **Critique.** Dispatch `frame-reviewer` (one shot) with the frame, the verbatim
-   task-initiating request, and `configPath`. Fix what `frame-reviewer` found and you can close
+   task-initiating request, and `configPath`. Label the dispatch with its `## Reviewers` row's
+   bold words: `frame-reviewer → problem statement`. Fix what `frame-reviewer` found and you can close
    yourself before the human ever sees the frame, and record each finding closed this way as one
    line in Details `Review changes` (none → "none"). A hole only the human can close stays open —
    don't hide it, carry it into the next step.

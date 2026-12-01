@@ -11,14 +11,15 @@ BLOCK_FILE_MAP=(
   skills/analyze/SKILL.md
   agents/codebase-explorer.md
   agents/frame-reviewer.md
-  agents/readiness-reviewer.md
   agents/shape-contributor.md
   agents/shape-builder.md
   agents/structure-reviewer.md
   agents/engineering-reviewer.md
-  agents/quality-reviewer.md
+  agents/acceptance-reviewer.md
+  agents/correctness-reviewer.md
   agents/code-reviewer.md
   agents/analysis-reviewer.md
+  README.md
   protocols/lenses/correctness.md
   protocols/lenses/readability.md
 )
