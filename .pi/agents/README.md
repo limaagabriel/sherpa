@@ -29,7 +29,8 @@ role's own `piThinking` frontmatter field, so this table always mirrors it.
 | shape-contributor | `agents/shape-contributor.md` | read, grep, find, ls, bash, write | high |
 | shape-builder | `agents/shape-builder.md` | read, grep, find, ls, bash, write | high |
 | step-builder | `agents/step-builder.md` | read, grep, find, ls, bash, edit, write | high |
-| quality-reviewer | `agents/quality-reviewer.md` | read, grep, find, ls, bash, write | high |
+| acceptance-reviewer | `agents/acceptance-reviewer.md` | read, grep, find, ls, bash, write | high |
+| correctness-reviewer | `agents/correctness-reviewer.md` | read, grep, find, ls, bash, write | high |
 | codebase-explorer | `agents/codebase-explorer.md` | read, grep, find, ls, bash, write | medium |
 | code-reviewer | `agents/code-reviewer.md` | read, grep, find, ls, bash, write | high |
 | analysis-reviewer | `agents/analysis-reviewer.md` | read, grep, find, ls, bash, write | high |

@@ -8,7 +8,7 @@ path (see the Portability rule in `skills/analyze/SKILL.md`).
 
 | Consumer | Injects |
 |---|---|
-| Diff reviewers: /analyze `code-reviewer`, /implement `code-reviewer` and `quality-reviewer` | `## In scope`, `## Out of scope`, `## Severity`, `## Deep-pass triggers` |
+| Diff reviewers: /analyze `code-reviewer`; /implement `acceptance-reviewer`, `correctness-reviewer` | `## In scope`, `## Out of scope`, `## Severity`, `## Deep-pass triggers` |
 | `engineering-reviewer` (plan review) | `## Plan review` |
 | `shape-contributor` | the `Owns` line and `## Proposing` |
 

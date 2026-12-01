@@ -1,6 +1,6 @@
 ---
 name: implement
-description: Build layer. Builds an approved plan from /shape (or a bare task arg drafted into one step and gated on human approval) one step at a time, step-builder plus a quality-reviewer per step. Triggers - "/implement", "/implement <task>", "build the plan", "implement this". Counterparts - /frame, /shape.
+description: Build layer. Builds an approved plan from /shape (or a bare task arg drafted into one step and gated on human approval) one step at a time, step-builder plus acceptance-reviewer and correctness-reviewer per step. Triggers - "/implement", "/implement <task>", "build the plan", "implement this". Counterparts - /frame, /shape.
 ---
 <!-- shared:skill-rules -->- **Authority:** the human decides at the human gates each skill lists; the driver decides and
   shows everything else.
@@ -26,7 +26,7 @@ description: Build layer. Builds an approved plan from /shape (or a bare task ar
 # /implement — build, with pressure per step
 
 Build to completion. Match the layer to how clear the task is — for a one-obvious-change task,
-start here directly. Pressure lives per step (acceptance + quality); a Validate phase then audits the whole run.
+start here directly. Pressure lives per step (acceptance + correctness); a Validate phase then audits the whole run.
 
 ## Operating rules
 - **Never push.** The step-builder makes exactly one commit per step; the driver adds none.
@@ -44,8 +44,9 @@ start here directly. Pressure lives per step (acceptance + quality); a Validate 
    step). Record the **run base** (`git rev-parse HEAD`) and the first `UNCOMMITTED BEFORE STEP` before any dispatch.
 2. **Per step.**
    - Keep a **run ledger**, one row per step: `pre` (HEAD before dispatch), pre-flight result, final
-     SHA, review rounds, lenses run, the last `ACCEPTANCE`/`PRODUCES` lines, verdict, and the
-     `Guardrails:` line from the step-builder. After every fold-in re-check, replace the row's final
+     SHA, review rounds, one verdict column per reviewer (acceptance, correctness), the last
+     `ACCEPTANCE`/`PRODUCES` and `DEEP-PASS` lines, the step's verdict, and the `Guardrails:` line
+     from the step-builder. After every fold-in re-check, replace the row's final
      SHA with the new one. Record the **full** SHA (`git rev-parse <sha>` on the step-builder's short
      one) after `BUILT` and after each re-check, so it matches `git log --format=%H`. `NO-COMMIT`
      replaces the SHA only when the step's own Change says it commits nothing (edits outside the
@@ -66,48 +67,45 @@ start here directly. Pressure lives per step (acceptance + quality); a Validate 
      config-only (a config/manifest value, no code-path change), or pure wiring (connecting two
      already-built pieces, no new logic) — dispatches `step-builder` at model haiku; any non-trivial
      logic, even small, makes it normal and dispatches at the default model. When in doubt, normal.
-   - On `BUILT`, dispatch `quality-reviewer` over the step's commit range for every step alike
-     (mechanical and normal), briefed with the step's `Acceptance criteria` and `Interfaces`, the
-     current step index, and the remaining steps' goals (so it can tell whether a failure is covered
-     by a later step), plus the `minimality`, `architecture` and `correctness` lenses from
-     `${CLAUDE_PLUGIN_ROOT}/protocols/lenses/` — and `security.md` only when its "Runs only when the
-     diff touches" list matches the step's diff, as in the risk-scaled check below — injected as
-     content, never paths, per the section map in `${CLAUDE_PLUGIN_ROOT}/protocols/lenses/README.md`
-     (`## In scope`, `## Out of scope`, `## Severity`, `## Deep-pass triggers`, whichever exist), and
-     a `deep-pass running: <lenses that hit>|none` line — the risk-scaled check below is evaluated
-     before both dispatches. Its output always carries one `ACCEPTANCE: MET|UNMET`
-     line per acceptance criterion and one `PRODUCES: MET|UNMET` line per declared `produces` entry,
-     and closes with `PASS|FIX|BLOCK`.
-   - **Risk-scaled lenses** (non-mechanical steps only). On `BUILT`, read the `## Deep-pass triggers`
-     section of `${CLAUDE_PLUGIN_ROOT}/protocols/lenses/correctness.md` and `acceptance.md`, plus the
-     "Runs only when the diff touches" list in `security.md`, and check them against the step's own
-     range, `git diff <pre>..HEAD` (`pre` from the run ledger). For each lens that hits, dispatch
-     `code-reviewer` in parallel with `quality-reviewer`, using /analyze's **Lens dispatch prompt**
-     shape (step 4 there, same per-harness dispatch): you read `${CLAUDE_PLUGIN_ROOT}/skills/analyze/references/reviewer.md`
-     and the lens file and inject their content — never paths — per the section map in
-     `${CLAUDE_PLUGIN_ROOT}/protocols/lenses/README.md` (diff reviewers get `## In scope`, `## Out of scope`,
-     `## Severity`, `## Deep-pass triggers` only) — plus the step's `Goal` as the change
-     description, the step's diff, and `configPath` when announced. Lens findings labelled `Blocking`
-     join the quality `FIX` items in one fold-in brief, deduped by `file:line`, each item naming its
-     source. Non-`Blocking` lens findings are recorded for the Run report Details, not acted on. The ledger records the lenses run.
+   - On `BUILT`, dispatch `acceptance-reviewer` and `correctness-reviewer` in parallel over the
+     step's commit range, for every step alike (mechanical and normal). Brief both with the step's
+     `Goal`, `Change` and `Interfaces`, the current step index, the remaining steps' goals (so each can tell
+     whether a failure is covered by a later step), and `configPath` when announced.
+     `acceptance-reviewer` also gets the step's `Acceptance criteria` and the `acceptance` lens;
+     `correctness-reviewer` gets the `correctness`, `architecture` and `minimality` lenses. Inject
+     each lens as content, never paths, per the section map in
+     `${CLAUDE_PLUGIN_ROOT}/protocols/lenses/README.md` (`## In scope`, `## Out of scope`,
+     `## Severity`, `## Deep-pass triggers`, whichever exist). Each dispatch carries its own
+     `deep-pass: <lenses that hit>|none` line; the routing below is evaluated before both dispatches.
+     `acceptance-reviewer` always returns one `ACCEPTANCE: MET|UNMET` line per acceptance criterion
+     and one `PRODUCES: MET|UNMET` line per declared `produces` entry; each reviewer closes with
+     `PASS|FIX|BLOCK`.
+   - **Deep-pass routing.** On `BUILT`, read the `## Deep-pass triggers` section of
+     `${CLAUDE_PLUGIN_ROOT}/protocols/lenses/correctness.md` and `acceptance.md`, plus the "Runs only
+     when the diff touches" list in `security.md`, and check them against the step's own range,
+     `git diff <pre>..HEAD` (`pre` from the run ledger). One sentence per reviewer:
+     - `correctness-reviewer` gets the `correctness` deep pass on non-mechanical steps when its
+       triggers hit, and the `security` lens (also a deep pass) on any step when its list hits.
+     - `acceptance-reviewer` gets the `acceptance` deep pass on non-mechanical steps when its
+       triggers hit.
    - **Skill guardrails** (every step, mechanical ones too — a guardrail is the user's rule, not a risk
      call). On `BUILT`, when `configPath` is announced, run `/invoke <skill> <args>` for each `skill` entry from
      `guardrails/list.sh <configPath> step skill`, with the step's range. A skill that
      fails (its report names any failure or blocking finding) joins the fold-in brief as a `Blocking`
-     item that cannot be rebutted. The ledger records `GUARDRAIL <name>: pass|fail`.
-3. **Verdicts.**
-   a. An `ACCEPTANCE: UNMET` line, a quality `FIX`, a `Blocking` lens finding, or a failed skill
-      guardrail → relay to the step-builder to fold into its commit; re-check once. The step-builder
-      may answer a lens item with `REBUTTED <finding> — <file:line evidence>` instead of changing
-      code; the re-check re-dispatches the same lenses with the rebuttals, and re-runs `/invoke` for each skill
-      guardrail that failed, updating its ledger `GUARDRAIL` line. Still failing after that (a lens
-      that still holds its finding counts) → stop: print the Run report Summary, then one framing line naming what it blocks, then
+     item. The ledger records `GUARDRAIL <name>: pass|fail`.
+3. **Verdicts.** The step's verdict is the worse of the two reviewers': `BLOCK > FIX > PASS`.
+   a. An `ACCEPTANCE: UNMET` or `PRODUCES: UNMET` line, a `FIX` from either reviewer, or a failed
+      skill guardrail → relay all of them to the step-builder in one fold-in brief, deduped by
+      `file:line`, each item naming its source; the step-builder folds them into its commit.
+      Re-check once: re-dispatch **both** reviewers every time (a fix for one can change code the
+      other had passed), and re-run `/invoke` for each skill guardrail that failed, updating its
+      ledger `GUARDRAIL` line. Still failing after that → stop: print the Run report Summary, then one framing line naming what it blocks, then
       the finding quoted exactly; offer `/shape` in one declinable line, passing the framing line,
       the quoted finding, and the step's Goal as `REVISIT`.
-   b. `BLOCK` → stop the same way: the Run report Summary, one framing line, then the finding quoted exactly; offer `/shape`
+   b. `BLOCK` from either reviewer → stop the same way: the Run report Summary, one framing line, then the finding quoted exactly; offer `/shape`
       in one declinable line, passing the framing line, the quoted finding, and the step's Goal
       as `REVISIT`.
-   c. Every `ACCEPTANCE: MET` + `PASS` → next step.
+   c. Every `ACCEPTANCE: MET` + both reviewers `PASS` → next step.
    d. Any reviewer output containing `recommend /shape revisit` → stop, surface the same way (Run report Summary first), offer
       `/shape` in one declinable line, passing the framing line, the quoted finding, and the step's
       Goal as `REVISIT`.
@@ -149,17 +147,16 @@ guardrails, and (with a plan) the goal check. Print the Run report; offer `/pers
 Print one **Run report** at the end and at every stop, **Summary first** (under `--unattended`,
 after the `STATUS:` line), then **Details**. The run's printed output is this report plus, at a
 stop, its framing line and quoted finding. At a stop the order is: Summary, framing line, quoted
-finding, then Details (a stop before Validate has only the ledger and the non-`Blocking`
-findings).
+finding, then Details (a stop before Validate has only the ledger).
 - **Summary** (about 12 lines, plain words, no sherpa-internal names — no slot names, block
   numbers, anchors, ledger terms or verdict words): the progress line; one line per step — what it
   changed and its short SHA — failed or stopped steps first; what differed from the plan (a
-  fold-in, a rebuttal, a deviation), else "everything else matched the plan"; what is left to
+  fold-in, a deviation), else "everything else matched the plan"; what is left to
   check by hand. It only restates Details, never adds to it.
 - **Progress line**, one of: `<k> of <N> steps accepted; stopped at step <k+1> (committed, not
   accepted | not started): <its Goal in plain words>.` at a step stop (verdicts a, b, d, e);
   `All <N> steps accepted; stopped at validation: <check>.` at a Validate stop;
   `All <N> steps accepted; validation passed.` at the end.
 - **Details**: the ledger table, the `PROCESS`, `GUARDRAIL` and `GOAL` lines Validate recorded,
-  the manual checklist items, and the non-`Blocking` lens findings.
+  and the manual checklist items.
 - The stop's finding is quoted exactly.

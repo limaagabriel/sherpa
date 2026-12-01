@@ -30,7 +30,8 @@ here are picked up with no install.
 | shape-contributor | shape layer | standard (sonnet) | `gpt-6.1-sol` | `high` | read-only |
 | shape-builder | shape layer | deep (opus) | `gpt-6-astra` | `high` | read-only |
 | step-builder | build layer | standard (sonnet) | `gpt-6.1-sol` | `high` | workspace-write |
-| quality-reviewer | build layer | standard (sonnet) | `gpt-6.1-sol` | `high` | read-only |
+| acceptance-reviewer | build layer | standard (sonnet) | `gpt-6.1-sol` | `high` | read-only |
+| correctness-reviewer | build layer | standard (sonnet) | `gpt-6.1-sol` | `high` | read-only |
 | codebase-explorer | cross-cutting | standard (sonnet) | `gpt-6-luna` | `medium` | read-only |
 | code-reviewer | review | standard (sonnet) | `gpt-6.1-sol` | `high` | read-only |
 | analysis-reviewer | analyze layer | deep (opus) | `gpt-6-astra` | `high` | read-only |

@@ -15,7 +15,8 @@ BLOCK_FILE_MAP=(
   agents/shape-builder.md
   agents/structure-reviewer.md
   agents/engineering-reviewer.md
-  agents/quality-reviewer.md
+  agents/acceptance-reviewer.md
+  agents/correctness-reviewer.md
   agents/code-reviewer.md
   agents/analysis-reviewer.md
   protocols/lenses/correctness.md
