@@ -42,7 +42,9 @@ approval" and "ask right then" in the skill you were invoked as. Protocol versio
 
    Then the full output, written for a reader with no other context (implement: each step, its
    result and its commit SHA). For `GATE` and `FAILED`, end with `## Waiting on you`: numbered
-   `Q<n>:` items, or the approval needed.
+   `Q<n>:` items, or the approval needed. Each `Q<n>:` carries its own *found* line and its
+   lettered options, each with its consequence, recommended first — plain text, per the Questions
+   rule.
 7. **Which status.** Frame, shape and implement print `GATE` or `FAILED` only (after implement,
    the user reviews the code). Analyze prints `DONE` on a verdict of `APPROVE` only;
    `APPROVE WITH NITS` and `REQUEST CHANGES` print `GATE`.

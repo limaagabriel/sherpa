@@ -5,10 +5,12 @@ description: Frame layer. Turns a fuzzy task into the frame — scout, problem s
 <!-- shared:skill-rules -->- **Authority:** the human decides at the human gates each skill lists; the driver decides and
   shows everything else.
 - **Narrate only on task changes.** One short sentence when the *task* changes; stay silent between
-  tool calls otherwise.
-- **Questions:** a prose walk in three lines — *found* (what turned up, in user-observable terms),
-  *which means* (why there's a choice), *so* (the hand-off) — then `AskUserQuestion`, each option's
-  description one clause naming its downstream consequence (distinct from the label),
+  tool calls otherwise. Show evidence only where a skill says to: compact, information only, never a
+  wait.
+- **Questions:** a prose walk in three lines — *found* (what turned up, in
+  user-observable terms — state the fact itself in one or two lines; never point at a file, table or
+  finding the reader has not been shown), *which means* (why there's a choice), *so* (the hand-off)
+  — then `AskUserQuestion`, each option's description one clause naming its downstream consequence (distinct from the label),
   recommended option first. A pure preference question skips the walk. Skip the introduction for a
   surface the reader already showed they know. The test for any human-facing prose: the reader
   must be able to act on it without opening the code — otherwise introduce or translate the term.
