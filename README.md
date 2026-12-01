@@ -72,8 +72,8 @@ does the minimum to proceed — never re-running the layer above.
 
 ## How it works
 
-`/frame` scouts, binds a problem statement, and asks questions as they arise; `frame-reviewer`
-attacks the framing. `/shape` has five `shape-contributor` agents (direct, minimality, correctness, robustness, naive) each sketch a light proposal, then `shape-builder` weighs them into one plan, which gets attacked in parallel by
+`/frame` scouts, binds a problem statement, and asks questions as they arise — after first reading
+the wider context the task sits in; `frame-reviewer` attacks the framing. `/shape` has five `shape-contributor` agents (direct, minimality, correctness, robustness, naive) each sketch a light proposal, then `shape-builder` weighs them into one plan, which gets attacked in parallel by
 `structure-reviewer` (how the steps relate and each step's own contract) and
 `engineering-reviewer` (plan-level engineering quality) — a gap only you can close waits on you
 (human gate 1) — before presenting the plan and waiting for **your explicit approval (human
@@ -103,6 +103,13 @@ A printed frame or plan still uses a few sherpa terms. Here is what each one mea
 
 **Summary and Details.** A frame and a plan both open with a plain **Summary**: about 15 lines plus up to 3 per open question for a frame, about 12 lines plus choice lines for a plan.
 The full record follows under **Details**. The Summary only restates the Details in simple words.
+
+**Landscape.** Before it narrows to your task, `/frame` reads the wider context the task serves: the
+linked goal and design material, or what the code area is for when there are no links. It then
+writes three short answers: why the problem exists, why the goal is this one, and what the feature
+looks like today. A link it cannot open is listed as `not fetched: <link>`, never guessed at. If the
+higher goal and the task's goal clash, the problem stays task-sized and the clash is the first open
+question.
 
 **Directions considered.** Before it drafts a plan, `/shape` prints one row per lens: the idea and
 its main cost, in a few words. It is for information. Nothing waits on you. It is skipped in
