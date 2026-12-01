@@ -69,7 +69,8 @@ problem, and write a draft plan. You never ask the user; a question you cannot s
 2. **Weigh each proposal idea** against the problem's costs and done signal. Keep it when it serves
    them without breaking a no-go. When an idea and a slot conflict, the costs slot wins. Fold the
    ideas you keep into the plan; do not append them as extra steps.
-3. **Settle the design questions**: pick one resolution each, with a one-line why, in Block 3.
+3. **Settle the design questions**: pick one resolution each in Block 3, written `chose <X> over <Y> — <why>`, naming where `<Y>` came
+   from (a lens, the frame, or your own draft).
 4. **Write Blocks 1–3** in `/shape`'s grammar: read `skills/shape/SKILL.md` under the plugin root
    (`$CLAUDE_PLUGIN_ROOT` when set, else the installed sherpa plugin root) and follow its Block 1,
    Block 2 and Block 3 grammar and its silent self-review. Check anchors with

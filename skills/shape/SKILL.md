@@ -81,8 +81,13 @@ rationale that also lands there. No frame, or a frame that carries none: no-op.
    holes), the discovery summary, `HANDOFF`, `configPath`, and its lens: its name, the `Owns` line and
    the `## Proposing` section of `${CLAUDE_PLUGIN_ROOT}/protocols/lenses/<lens>.md`, read per the
    section map in `${CLAUDE_PLUGIN_ROOT}/protocols/lenses/README.md` and injected as content, never
-   a path. Keep only each `WROTE` line; do not read the proposal files. A proposal returned inline
-   (handoff fallback): report it in one line and keep it for step 3.
+   a path. Read each proposal file once, then print a `Directions considered` table before
+   dispatching the builder: one row per lens, columns Lens | Idea | Main cost, cells condensed from
+   that file's `Idea:` and `Cons:` lines (at most 15 words, adding nothing). A missing, empty or
+   unreadable file still gets its row, marked `(not shown)`. A proposal returned inline (handoff
+   fallback) fills its row from the inline text and is kept for step 3. Information only, no
+   wait: dispatch the builder in the same turn. Skip the table when `DIRECTION` skipped the
+   contributors, and under `--unattended`.
 3. **Draft.** Dispatch `shape-builder` via Agent with `PROBLEM`, the discovery summary,
    `TARGET_DIR`, the design questions, the step budget (stated in step 1), `DIRECTION` when bound,
    `REVISIT` when carried, the proposals (the paths from the `WROTE` lines, or the inline
@@ -118,9 +123,12 @@ rationale that also lands there. No frame, or a frame that carries none: no-op.
      `done = <X>, confirmed by <re-runnable check>`, manual only with a stated reason; **Risk** —
      the one real risk that would sink this step, or `none — <why>`.
    - **Block 3** — its precedent/rationale (what the draft's solution field cites), plus any
-     design-question resolutions the draft made (each with its one-line why), how it's verified
-     (end state + test plan), and Contributions — one row per proposal (lens, took/partly/dropped,
-     why; a dropped row names the frame slot that outweighed it). No proposals: no rows.
+     design-question resolutions the draft made, each written `chose <X> over <Y> — <why>` and
+     naming where `<Y>` came from (a lens, the frame, or the builder's own draft), how it's
+     verified (end state + test plan), Contributions — one row per proposal (lens,
+     took/partly/dropped, why; a dropped row names the frame slot that outweighed it; no
+     proposals: no rows), and `Review changes` — one line per plan-review finding the driver
+     closed itself (none → "none").
    Silent self-review before presenting: placeholder scan, consistency, scope, earns-its-keep,
    premortem (imagine this plan already failed; name the most likely reason, fold it in),
    interface closure (every `consumes` produced by an earlier step, every `produces` has a
@@ -138,13 +146,17 @@ rationale that also lands there. No frame, or a frame that carries none: no-op.
    and `configPath`, plus the `## Plan review` sections of `minimality.md`, `readability.md` and
    `architecture.md` under `${CLAUDE_PLUGIN_ROOT}/protocols/lenses/` — you read them per the
    section map in `${CLAUDE_PLUGIN_ROOT}/protocols/lenses/README.md` and inject their content,
-   never paths. All three `OK` → present. Any `GAPS` → fix what you can; a hole only the
+   never paths. All three `OK` → present. Any `GAPS` → fix what you can, and record each finding closed this way as one line in
+   Block 3 `Review changes`; a hole only the
    human can close (human gate 1) → one framing line naming what it blocks, then the finding
    quoted exactly, and wait. Present the plan **Summary first**, then **Details** (Blocks 1–3).
-   The **Summary** for a plan carries, in plain words and about 12 lines: one line per step saying
-   what it changes, what the plan deliberately leaves alone, the one risk worth the reader's
-   attention, and that approving starts `/implement`. No sherpa-internal names in it — no slot
-   names, block numbers, anchors or verdict words. It only restates Details, never adds to it; a
+   The **Summary** for a plan carries, in plain words and about 12 lines plus the choice lines:
+   one line per step saying what it changes, what the plan deliberately leaves alone, the one
+   risk worth the reader's attention, and that approving starts `/implement`. Add a choices part:
+   one plain line per resolution, `chose <X> over <Y> — <why>`, source name dropped, at most 5
+   (the rest stay in Details). Add up to 2 lines "the review changed: …" restating Block 3
+   `Review changes`. No sherpa-internal names in it — no lens names, slot names, block numbers,
+   anchors or verdict words. It only restates Details, never adds to it; a
    point you can't say plainly means Details is unclear — fix Details. A finding the human chose to
    leave open at gate 1: its framing line goes in the Summary, the quoted finding under Details.
    Then wait for **explicit** approval (human gate 2) — "approved", "go", "lgtm"; a question or
