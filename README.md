@@ -86,7 +86,7 @@ automatically.
 
 A printed frame or plan still uses a few sherpa terms. Here is what each one means.
 
-**Summary and Details.** A frame and a plan both open with a plain **Summary**: about 12 lines, plus choice lines for a plan.
+**Summary and Details.** A frame and a plan both open with a plain **Summary**: about 15 lines plus up to 3 per open question for a frame, about 12 lines plus choice lines for a plan.
 The full record follows under **Details**. The Summary only restates the Details in simple words.
 
 **Directions considered.** Before it drafts a plan, `/shape` prints one row per lens: the idea and
