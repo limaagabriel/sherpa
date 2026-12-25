@@ -1,6 +1,7 @@
 # scripts
 
-Small bash scripts that keep sherpa's packs, agents and CI working.
+Small bash scripts that keep sherpa's packs, agents and CI working, plus the tests of its harness
+adapters.
 
 ## Layout
 
@@ -9,13 +10,16 @@ Small bash scripts that keep sherpa's packs, agents and CI working.
 - `pack/` — project and layer context for sessions and subagents
 - `agents/` — generated agent files
 - `ci/` — repo checks run by CI
+- `harness/` — tests of the harness adapters (such as `.pi/extensions/sherpa.ts`); JavaScript,
+  because the adapters are: `node --test scripts/harness/test-*.mjs` (Node 24)
 - `hooks/` — Claude Code hook entry points (`guard-bash.sh` keeps read-only agents from changing state; `guard-write.sh` keeps their writes inside the handoff dir)
 - `inventory/` — inventory boards: tickets that wait, run or are queued per pack (`build-board.sh` writes `board.md`, `run.sh` runs one loop pass)
 - `lib/` — sourced helpers with noun names; they define functions and are never run directly
 
 `bin/` (outside `scripts/`) holds the user-facing `sherpa` CLI under the same rules.
 
-A test sits beside its script as `test-<script name>.sh`.
+A test sits beside its script as `test-<script name>.sh`. An adapter lives outside `scripts/`, so
+its test is `harness/test-<harness>.mjs`.
 
 ## Verbs
 
