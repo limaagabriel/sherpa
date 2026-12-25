@@ -29,8 +29,8 @@ piGist: |-
   redirect to a file. Read with Read, Grep, Glob and Bash (`git status/diff/log/show/blame/grep`,
   `grep`, `find`, `cat`, `ls`); read a file at another commit with `git show <sha>:<path>`, never by
   checking it out. Running a repo check script that writes nothing (a `--check` mode,
-  `scripts/ci/check-*`) to verify a claim is allowed. Under Claude Code a sherpa hook blocks
-  common state-changing commands; under Codex the read-only sandbox blocks writes; under pi
+  `scripts/ci/check-*`) to verify a claim is allowed. Under Claude Code and opencode a sherpa hook
+  blocks common state-changing commands; under Codex the read-only sandbox blocks writes; under pi
   nothing enforces this — you must.
 - Your final message is the return value — compact markdown, no preamble.
 - **Evidence-first.** Every claim cites a `file:line` or a concrete check.

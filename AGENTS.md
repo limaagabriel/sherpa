@@ -1,8 +1,8 @@
 # sherpa — agent instructions
 
 sherpa is the plugin behind this repo: composable, opt-in skills, authored in Claude
-Code's vocabulary but run under **Claude Code, Codex CLI, and pi**. The user composes the
-workflow; sherpa offers the tools.
+Code's vocabulary but run under **Claude Code, Codex CLI, pi, and opencode**. The user composes
+the workflow; sherpa offers the tools.
 
 - **`/frame <task>`** (frame) — scout + bind a problem statement, ask questions as they arise.
 - **`/shape <task>`** (shape) — draft the plan from five lens proposals, then critique it two ways before you
@@ -42,6 +42,12 @@ identical, only the mechanism differs.
 
 Read every Claude-specific tool mention through the equivalence table in
 **`protocols/harness/pi.md`**; pi gets a working bridge from `.pi/extensions/sherpa.ts`.
+
+## Running under opencode
+
+Read every Claude-specific tool mention through **`protocols/harness/opencode.md`**. opencode (v2
+only) gets the roles, skills, commands and session context from the plugin in
+`.opencode/sherpa.js`. It reads `agents/*.md` directly, so there are no opencode twins to build.
 
 ## Editing agents
 

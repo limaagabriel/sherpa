@@ -24,8 +24,8 @@ same opaque fence on both sides and cannot catch the drift.
   recommended option first. A pure preference question skips the walk. Skip the introduction for a
   surface the reader already showed they know. The test for any human-facing prose: the reader
   must be able to act on it without opening the code — otherwise introduce or translate the term.
-- **Harness:** under Codex/pi, read Claude-specific tool mentions per
-  `${CLAUDE_PLUGIN_ROOT}/protocols/harness/codex.md` / `pi.md`.
+- **Harness:** under Codex/pi/opencode, read Claude-specific tool mentions per
+  `${CLAUDE_PLUGIN_ROOT}/protocols/harness/codex.md` / `pi.md` / `opencode.md`.
 - **Pack:** forward `configPath` and `SHERPA_ROOT` (the resolved `<sherpa root>`) to every
   subagent; each resolves the pack itself via
   `bash <sherpa root>/scripts/pack/load-layer.sh <configPath> <layer>`. `configPath=none` counts as
@@ -46,8 +46,8 @@ same opaque fence on both sides and cannot catch the drift.
   redirect to a file. Read with Read, Grep, Glob and Bash (`git status/diff/log/show/blame/grep`,
   `grep`, `find`, `cat`, `ls`); read a file at another commit with `git show <sha>:<path>`, never by
   checking it out. Running a repo check script that writes nothing (a `--check` mode,
-  `scripts/ci/check-*`) to verify a claim is allowed. Under Claude Code a sherpa hook blocks
-  common state-changing commands; under Codex the read-only sandbox blocks writes; under pi
+  `scripts/ci/check-*`) to verify a claim is allowed. Under Claude Code and opencode a sherpa hook
+  blocks common state-changing commands; under Codex the read-only sandbox blocks writes; under pi
   nothing enforces this — you must.
 - Your final message is the return value — compact markdown, no preamble.
 - **Evidence-first.** Every claim cites a `file:line` or a concrete check.

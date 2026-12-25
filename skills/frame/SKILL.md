@@ -14,8 +14,8 @@ description: Frame layer. Turns a fuzzy task into the frame — scout, problem s
   recommended option first. A pure preference question skips the walk. Skip the introduction for a
   surface the reader already showed they know. The test for any human-facing prose: the reader
   must be able to act on it without opening the code — otherwise introduce or translate the term.
-- **Harness:** under Codex/pi, read Claude-specific tool mentions per
-  `${CLAUDE_PLUGIN_ROOT}/protocols/harness/codex.md` / `pi.md`.
+- **Harness:** under Codex/pi/opencode, read Claude-specific tool mentions per
+  `${CLAUDE_PLUGIN_ROOT}/protocols/harness/codex.md` / `pi.md` / `opencode.md`.
 - **Pack:** forward `configPath` and `SHERPA_ROOT` (the resolved `<sherpa root>`) to every
   subagent; each resolves the pack itself via
   `bash <sherpa root>/scripts/pack/load-layer.sh <configPath> <layer>`. `configPath=none` counts as

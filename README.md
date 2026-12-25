@@ -44,6 +44,23 @@ Then open `/hooks`, review and **trust** sherpa's two hooks: `SessionStart` (it 
 project pack) and `PreToolUse` (it blocks state-changing Bash, and any Write or Edit outside the per-run handoff
 dir, in the read-only agents), and start a new thread. Verify with `/frame` — if the skill shows up, you're set.
 
+### opencode
+
+opencode v2 only. From a shell:
+
+```sh
+opencode plugin add github:limaagabriel/sherpa
+```
+
+This adds sherpa to your global opencode config. The commands start with `sherpa-`: `/sherpa-frame`,
+`/sherpa-shape`, `/sherpa-implement` and so on, so read `/frame` in this README as `/sherpa-frame`.
+
+Known gaps:
+
+- No unattended runs, so the [inventory](#inventory-optional) ticket loop cannot run on opencode.
+- Waiting for the reviewers to report is an instruction to the model. The plugin does not enforce it.
+- The shell guard for read-only agents is a list of patterns, not a sandbox (same as Claude Code).
+
 ## Usage
 
 | Skill | Does | Start here when |
@@ -303,7 +320,8 @@ argument after them.
 
 Only the default `claude -p` command is tested. For Codex CLI or pi, set a `runner`; it works if
 it reads `TICKET_STAGE` and `TICKET_FILE`, follows `protocols/unattended.md`, and prints the
-`STATUS:` line. That path is untested.
+`STATUS:` line. That path is untested. Do not set an opencode `runner`: sherpa under opencode does not
+support unattended runs.
 
 ### Write a ticket
 
@@ -458,7 +476,8 @@ schema and resolution rules: `packs/README.md`.
 ```
 skills/        /frame, /shape, /implement, /persist, /analyze, /triage, /restory, /invoke, using-sherpa
 agents/        codebase-explorer, frame-reviewer, structure-reviewer, engineering-reviewer, shape-contributor, shape-builder, step-builder, acceptance-reviewer, correctness-reviewer, code-reviewer, analysis-reviewer
-protocols/harness/  Codex CLI and pi harness equivalence tables
+protocols/harness/  Codex CLI, pi and opencode harness notes
+.opencode/     the opencode plugin: agents, read-only guard, skills, commands, session context
 protocols/unattended.md  rules for the headless runs the inventory loop starts (protocol=1)
 packs/         project-pack template + docs
 hooks/         the SessionStart pack resolver and the read-only Bash and Write guards (scripts/hooks/guard-*.sh)

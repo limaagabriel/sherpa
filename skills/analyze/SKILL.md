@@ -108,6 +108,7 @@ Per harness:
 - **Claude Code (has subagents):** dispatch the Agent tool with `subagent_type: "code-reviewer"` once per lens, with that lens's Lens dispatch prompt.
 - **Codex CLI (has subagents):** invoke the Codex agent role `code-reviewer` (from sherpa's own `.codex/agents/code-reviewer.toml`; install per `.codex/agents/README.md`) once per lens with the same prompt. The role is read-only via `sandbox_mode`; spawn a fresh role each pass, never resume one.
 - **pi (has pi-subagents):** dispatch the registered `code-reviewer` role through pi-subagents (the `subagent` tool or `/run code-reviewer`, registered from `.pi/agents/code-reviewer.md`; see `.pi/agents/README.md` and `protocols/harness/pi.md`) once per lens with the same prompt — never fall back to a generic unregistered process for this agent.
+- **opencode (has subagents):** dispatch the role `sherpa-code-reviewer` with the `subagent` tool once per lens with the same prompt, a fresh child each time (never pass `sessionID`). Roles always run in the background: end your turn, and continue only when every lens has reported (`protocols/harness/opencode.md`).
 - **Never review inline in the coordinator's own context.** A reviewer that shares the builder's context isn't independent — that independence is the entire point of this skill.
 
 ### 5. Verify the findings
@@ -121,6 +122,7 @@ Per harness:
 - **Claude Code:** Agent tool with `subagent_type: "analysis-reviewer"`.
 - **Codex CLI:** Codex agent role `analysis-reviewer` (from `.codex/agents/analysis-reviewer.toml`), a fresh role each pass.
 - **pi:** the registered `analysis-reviewer` role from `.pi/agents/analysis-reviewer.md`, through pi-subagents.
+- **opencode:** the role `sherpa-analysis-reviewer` through the `subagent` tool, a fresh child each time. It runs in the background: end your turn, and continue only when it has reported.
 
 It returns one line per finding:
 
