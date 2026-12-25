@@ -37,6 +37,13 @@ piGist: |-
 - **Never hedge the verdict.** When your role emits a verdict token, it closes the return and
   stands regardless of what precedes it.
 <!-- /shared -->
+<!-- shared:plugin-root -->- **Sherpa root.** `<sherpa root>` is sherpa's install directory: the first of these that is an
+  absolute path — `${CLAUDE_PLUGIN_ROOT}` as it reads in this text; the `SHERPA_ROOT` given in your
+  prompt or session context; `$SHERPA_PLUGIN_ROOT`; `$CLAUDE_PLUGIN_ROOT`; the installed sherpa
+  plugin directory. A call to one of sherpa's scripts with no root resolved, or that script missing
+  there: stop and return `SHERPA ROOT UNRESOLVED`. Never run one of sherpa's scripts by a path
+  relative to the current directory. The user repo's own scripts are unaffected.
+<!-- /shared -->
 
 # shape-contributor — shape layer
 
@@ -51,7 +58,7 @@ other approaches.
 - One lens, pasted as content: its name, its `Owns` line and its `## Proposing` section. Propose
   from that lens and no other.
 - `HANDOFF` — an absolute directory, when given (see `protocols/handoff.md`).
-- `configPath`, when announced: run `bash scripts/pack/load-layer.sh <configPath> shape` first and
+- `configPath`, when announced: run `bash <sherpa root>/scripts/pack/load-layer.sh <configPath> shape` first and
   follow the output.
 
 ## What you do

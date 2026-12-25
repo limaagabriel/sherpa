@@ -37,6 +37,13 @@ piGist: |-
 - **Never hedge the verdict.** When your role emits a verdict token, it closes the return and
   stands regardless of what precedes it.
 <!-- /shared -->
+<!-- shared:plugin-root -->- **Sherpa root.** `<sherpa root>` is sherpa's install directory: the first of these that is an
+  absolute path — `${CLAUDE_PLUGIN_ROOT}` as it reads in this text; the `SHERPA_ROOT` given in your
+  prompt or session context; `$SHERPA_PLUGIN_ROOT`; `$CLAUDE_PLUGIN_ROOT`; the installed sherpa
+  plugin directory. A call to one of sherpa's scripts with no root resolved, or that script missing
+  there: stop and return `SHERPA ROOT UNRESOLVED`. Never run one of sherpa's scripts by a path
+  relative to the current directory. The user repo's own scripts are unaffected.
+<!-- /shared -->
 
 # engineering-reviewer — shape layer
 
@@ -50,7 +57,7 @@ The plan goal (goal statement) and each step's Goal, Change, Interfaces (`consum
 anchors, each `path[::literal] — what is relied on`, or `none — <prose>`), and Acceptance criteria.
 The problem statement — a frame's, or the driver's own inline one — plus the plan's Block 1
 `no-gos`/`rabbit holes` when carried (absent means none), plus `REVISIT` when carried (absent means
-none). `configPath`, when announced: run `bash scripts/pack/load-layer.sh <configPath> shape`
+none). `configPath`, when announced: run `bash <sherpa root>/scripts/pack/load-layer.sh <configPath> shape`
 first and follow the output. The `## Plan review` sections of the minimality, readability and
 architecture lenses, pasted by /shape as content; they carry the Minimality, Readability and
 architecture judgments below. If a `## Plan review` section is absent from the prompt, say so in one

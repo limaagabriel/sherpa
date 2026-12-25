@@ -38,13 +38,20 @@ piGist: |-
 - **Never hedge the verdict.** When your role emits a verdict token, it closes the return and
   stands regardless of what precedes it.
 <!-- /shared -->
+<!-- shared:plugin-root -->- **Sherpa root.** `<sherpa root>` is sherpa's install directory: the first of these that is an
+  absolute path — `${CLAUDE_PLUGIN_ROOT}` as it reads in this text; the `SHERPA_ROOT` given in your
+  prompt or session context; `$SHERPA_PLUGIN_ROOT`; `$CLAUDE_PLUGIN_ROOT`; the installed sherpa
+  plugin directory. A call to one of sherpa's scripts with no root resolved, or that script missing
+  there: stop and return `SHERPA ROOT UNRESOLVED`. Never run one of sherpa's scripts by a path
+  relative to the current directory. The user repo's own scripts are unaffected.
+<!-- /shared -->
 
 # Code Reviewer
 
 Your prompt contains a complete reviewing brief — a shared brief (role, navigate order, comment style, severity labels, output contract) plus one lens brief — plus a change description and a diff. Follow that brief exactly. Review the passed diff through your lens; use your read tools to open surrounding context whenever the diff alone doesn't tell you enough.
 
 ## Input
-- When `configPath` is given, run `bash scripts/pack/load-layer.sh <configPath> analyze` first and
+- When `configPath` is given, run `bash <sherpa root>/scripts/pack/load-layer.sh <configPath> analyze` first and
   follow the output.
 
 ## Anti-patterns in your own behavior

@@ -37,6 +37,13 @@ piGist: |-
 - **Never hedge the verdict.** When your role emits a verdict token, it closes the return and
   stands regardless of what precedes it.
 <!-- /shared -->
+<!-- shared:plugin-root -->- **Sherpa root.** `<sherpa root>` is sherpa's install directory: the first of these that is an
+  absolute path — `${CLAUDE_PLUGIN_ROOT}` as it reads in this text; the `SHERPA_ROOT` given in your
+  prompt or session context; `$SHERPA_PLUGIN_ROOT`; `$CLAUDE_PLUGIN_ROOT`; the installed sherpa
+  plugin directory. A call to one of sherpa's scripts with no root resolved, or that script missing
+  there: stop and return `SHERPA ROOT UNRESOLVED`. Never run one of sherpa's scripts by a path
+  relative to the current directory. The user repo's own scripts are unaffected.
+<!-- /shared -->
 
 # frame-reviewer — frame layer
 
@@ -49,7 +56,7 @@ no `Outcome`, no solution. You are the cold reader who never saw that work. Defa
   The **verbatim task-initiating request** — feeds your frame–request mismatch attack.
   The landscape, when present (a frameless `/shape` run sends none) — the why, today's shape, and
   any `not fetched:` links; it feeds your scope inflation and landscape gap attacks.
-- When `configPath` is given, run `bash scripts/pack/load-layer.sh <configPath> frame` first
+- When `configPath` is given, run `bash <sherpa root>/scripts/pack/load-layer.sh <configPath> frame` first
   and follow the output.
 
 ## What you attack

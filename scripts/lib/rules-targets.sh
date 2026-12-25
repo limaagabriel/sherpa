@@ -9,7 +9,9 @@ BLOCK_FILE_MAP=(
   skills/shape/SKILL.md
   skills/implement/SKILL.md
   skills/analyze/SKILL.md
+  skills/invoke/SKILL.md
   agents/codebase-explorer.md
+  agents/step-builder.md
   agents/frame-reviewer.md
   agents/shape-contributor.md
   agents/shape-builder.md

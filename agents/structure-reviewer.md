@@ -37,6 +37,13 @@ piGist: |-
 - **Never hedge the verdict.** When your role emits a verdict token, it closes the return and
   stands regardless of what precedes it.
 <!-- /shared -->
+<!-- shared:plugin-root -->- **Sherpa root.** `<sherpa root>` is sherpa's install directory: the first of these that is an
+  absolute path — `${CLAUDE_PLUGIN_ROOT}` as it reads in this text; the `SHERPA_ROOT` given in your
+  prompt or session context; `$SHERPA_PLUGIN_ROOT`; `$CLAUDE_PLUGIN_ROOT`; the installed sherpa
+  plugin directory. A call to one of sherpa's scripts with no root resolved, or that script missing
+  there: stop and return `SHERPA ROOT UNRESOLVED`. Never run one of sherpa's scripts by a path
+  relative to the current directory. The user repo's own scripts are unaffected.
+<!-- /shared -->
 
 # structure-reviewer — shape layer
 
@@ -52,7 +59,7 @@ Risk. The
 problem statement — a frame's, or the driver's own inline one — plus the plan's
 `no-gos`/`rabbit holes` when carried (absent means none), plus `REVISIT` when carried (absent means
 none) — a step that reproduces the quoted failure is a `gap`. `configPath`, when announced:
-run `bash scripts/pack/load-layer.sh <configPath> shape` first and follow the output.
+run `bash <sherpa root>/scripts/pack/load-layer.sh <configPath> shape` first and follow the output.
 
 ## What you attack
 - **Step shape** — every step has all five fields, non-empty: Goal, Change, Interfaces,

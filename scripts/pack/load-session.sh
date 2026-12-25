@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Usage: load-session.sh   (SessionStart hook; payload JSON on stdin)
 # Input:  hook JSON with `.cwd`.
-# Output: hook JSON with additionalContext = the layer-selection primer, a bare
+# Output: hook JSON with additionalContext = a `SHERPA_ROOT:` line, the layer primer, a bare
 #   `WORKFLOW_PACK: name=<name> configPath=<path>` line from the config found by
 #   find.sh, and, when the pack has a `session.md`, a framing line plus its content
 #   (capped at 4 KB) as binding rules. The shared pack (`shared_dir`) adds `SHARED SESSION
@@ -30,7 +30,8 @@ source "$dir/../lib/pack-skills.sh"
 PRIMER=$(sed -n '/^---$/,/^---$/!p' "$dir/../../skills/using-sherpa/SKILL.md")
 
 emit_result() {
-  jq -n --arg msg "$1" --arg ctx "$2" \
+  local root; root="$(cd "$dir/../.." && pwd)"
+  jq -n --arg msg "$1" --arg ctx "SHERPA_ROOT: $root"$'\n\n'"$2" \
     '{systemMessage:$msg, hookSpecificOutput:{hookEventName:"SessionStart",additionalContext:$ctx}}' 2>/dev/null
   exit 0
 }

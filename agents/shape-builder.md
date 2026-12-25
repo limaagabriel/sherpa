@@ -38,6 +38,13 @@ piGist: |-
 - **Never hedge the verdict.** When your role emits a verdict token, it closes the return and
   stands regardless of what precedes it.
 <!-- /shared -->
+<!-- shared:plugin-root -->- **Sherpa root.** `<sherpa root>` is sherpa's install directory: the first of these that is an
+  absolute path — `${CLAUDE_PLUGIN_ROOT}` as it reads in this text; the `SHERPA_ROOT` given in your
+  prompt or session context; `$SHERPA_PLUGIN_ROOT`; `$CLAUDE_PLUGIN_ROOT`; the installed sherpa
+  plugin directory. A call to one of sherpa's scripts with no root resolved, or that script missing
+  there: stop and return `SHERPA ROOT UNRESOLVED`. Never run one of sherpa's scripts by a path
+  relative to the current directory. The user repo's own scripts are unaffected.
+<!-- /shared -->
 
 # shape-builder — shape layer
 
@@ -56,7 +63,7 @@ problem, and write a draft plan. You never ask the user; a question you cannot s
   contract slot. `REVISIT` — a trap to avoid when present, never a direction.
 - The proposals: file paths to read, or the proposals inline.
 - `HANDOFF` — an absolute directory, when given (see `protocols/handoff.md`).
-- `configPath`, when announced: run `bash scripts/pack/load-layer.sh <configPath> shape` first and
+- `configPath`, when announced: run `bash <sherpa root>/scripts/pack/load-layer.sh <configPath> shape` first and
   follow the output.
 
 ## What you do
@@ -71,10 +78,9 @@ problem, and write a draft plan. You never ask the user; a question you cannot s
    ideas you keep into the plan; do not append them as extra steps.
 3. **Settle the design questions**: pick one resolution each in Block 3, written `chose <X> over <Y> — <why>`, naming where `<Y>` came
    from (a lens, the frame, or your own draft).
-4. **Write Blocks 1–3** in `/shape`'s grammar: read `skills/shape/SKILL.md` under the plugin root
-   (`$CLAUDE_PLUGIN_ROOT` when set, else the installed sherpa plugin root) and follow its Block 1,
-   Block 2 and Block 3 grammar and its silent self-review. Check anchors with
-   read-only commands (`git grep -F`, `git cat-file -e`).
+4. **Write Blocks 1–3** in `/shape`'s grammar: read
+   `<sherpa root>/skills/shape/SKILL.md` and follow its Block 1, Block 2 and Block 3 grammar and its
+   silent self-review. Check anchors with read-only commands (`git grep -F`, `git cat-file -e`).
 5. **Add `### Contributions`** under Block 3: one row per proposal.
 
    | Lens | Verdict | Why |

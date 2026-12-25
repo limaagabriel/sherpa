@@ -427,7 +427,8 @@ The engine ships generic. To layer in your project's conventions, commit
 workspace dir. `project.yaml` carries metadata only (`name`, `detect`); every content-bearing
 value — `session.md` (injected at session start), `context.md` (forwarded to every subagent, at
 the root and per layer) — is a fixed convention path next to it, resolved by one call:
-`bash scripts/pack/load-layer.sh <configPath> [frame|shape|implement|analyze]`. Sherpa's single
+`bash <sherpa root>/scripts/pack/load-layer.sh <configPath> [frame|shape|implement|analyze]`, where
+`<sherpa root>` is sherpa's install directory. Sherpa's single
 `SessionStart` hook scans for a matching config and announces the active pack automatically. Full
 schema and resolution rules: `packs/README.md`.
 
