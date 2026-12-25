@@ -1,9 +1,12 @@
-// sherpa's plugin for opencode v2: registers the agents/*.md roles as `sherpa-<name>` subagents and
-// keeps the read-only ones from changing the project (protocols/harness/opencode.md).
-import { spawn } from "node:child_process";
+// sherpa's plugin for opencode v2: registers the agents/*.md roles as `sherpa-<name>` subagents, keeps the
+// read-only ones from changing the project, then adds the skills, their commands (skills.js) and the
+// session context (context.js). See protocols/harness/opencode.md.
 import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { addSessionContext } from "./context.js";
+import { runScript } from "./run-script.js";
+import { readSkills, registerCommands, registerSkills } from "./skills.js";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const ROLE_PREFIX = "sherpa-";
@@ -77,34 +80,6 @@ function readOnlyRules(tools) {
   return rules;
 }
 
-// Resolves with the guard's stdout; rejects unless the guard ran to a zero exit in time.
-function runGuard(script, input) {
-  return new Promise((done, reject) => {
-    // Without CLAUDE_PLUGIN_ROOT the guards find no role file and allow everything.
-    const child = spawn("bash", [script], {
-      env: { ...process.env, CLAUDE_PLUGIN_ROOT: root },
-      stdio: ["pipe", "pipe", "ignore"],
-    });
-    let output = "";
-    const fail = (why) => {
-      clearTimeout(timer);
-      child.kill("SIGKILL");
-      child.stdout?.destroy();
-      reject(new Error(why));
-    };
-    const timer = setTimeout(() => fail("timed out"), GUARD_TIMEOUT_MS);
-    child.on("error", (error) => fail(error.message));
-    child.stdin?.on("error", (error) => fail(error.message));
-    child.stdout?.setEncoding("utf8").on("data", (chunk) => (output += chunk));
-    child.on("close", (code, signal) => {
-      clearTimeout(timer);
-      if (code === 0) done(output);
-      else reject(new Error(signal ? `killed by ${signal}` : `exit ${code}`));
-    });
-    child.stdin?.end(input);
-  });
-}
-
 // Throws to refuse the call; opencode shows the message to the model.
 async function checkCall(roles, { agent, tool, input }) {
   // Without the name, a read-only role cannot be told apart, so nothing passes.
@@ -138,7 +113,10 @@ async function checkCall(roles, { agent, tool, input }) {
   const hookInput = { agent_type: `sherpa:${role.name}`, tool_input: { [guard.hookField]: value } };
   let output;
   try {
-    output = await runGuard(join(root, "scripts/hooks", guard.script), JSON.stringify(hookInput));
+    // Without CLAUDE_PLUGIN_ROOT the guards find no role file and allow everything.
+    const env = { ...process.env, CLAUDE_PLUGIN_ROOT: root };
+    const script = join(root, "scripts/hooks", guard.script);
+    output = await runScript(script, JSON.stringify(hookInput), { env, timeoutMs: GUARD_TIMEOUT_MS });
   } catch (error) {
     refuse(`${guard.script} failed: ${error.message}`);
   }
@@ -152,6 +130,17 @@ async function checkCall(roles, { agent, tool, input }) {
   }
   if (reason) throw new Error(reason);
   refuse(`unreadable output from ${guard.script}`);
+}
+
+// Returns what `step` returns; a failure is logged and gives undefined.
+function attempt(what, step) {
+  const log = (error) => console.error(`sherpa: ${what} failed: ${error.message}`);
+  try {
+    const result = step();
+    return result instanceof Promise ? result.catch(log) : result;
+  } catch (error) {
+    log(error);
+  }
 }
 
 async function setup(ctx) {
@@ -175,6 +164,17 @@ async function setup(ctx) {
       });
     }
   });
+
+  // The lock is in place. Nothing below may reject setup, which could take the lock down with it.
+  const skills = attempt("reading the skills", () => readSkills(root, attempt)) ?? [];
+  await attempt("registering the skills", () => registerSkills(ctx, skills, attempt));
+  await attempt("registering the commands", () => registerCommands(ctx, skills, attempt));
+  await attempt("setting SHERPA_PLUGIN_ROOT", () =>
+    ctx.shell.hook("create.before", (event) => {
+      event.env.SHERPA_PLUGIN_ROOT = root;
+    }),
+  );
+  await attempt("adding the session context", () => addSessionContext(ctx, root));
 }
 
 export default { id: "sherpa", setup };

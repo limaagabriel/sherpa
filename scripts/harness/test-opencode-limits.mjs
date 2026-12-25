@@ -4,7 +4,7 @@
 // Exit:   0 when every case passes, non-zero otherwise.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { after, test } from "node:test";
@@ -56,6 +56,11 @@ function fakeHost() {
         }),
     },
     tool: { hook: async (name, handler) => void hooks.set(name, handler) },
+    // The rest of the plugin, which test-opencode-session.mjs covers.
+    skill: { transform: async () => {} },
+    command: { transform: async () => {} },
+    session: { hook: async () => {} },
+    shell: { hook: async () => {} },
   };
   const call = (agent, tool, input) => hooks.get("execute.before")({ agent, tool, input });
   return { agents, hooks, ctx, call };
@@ -220,8 +225,8 @@ const GOOD = ["name: reviewer", "description: Reviews.", "tools: Read, Grep, Glo
 // A copy of the plugin beside stand-in agents and guards.
 function fakeRoot(name, { agents = { "reviewer.md": agentFile(GOOD) }, guards = {} } = {}) {
   const base = join(tmp, name);
-  for (const dir of [".opencode", "agents", "scripts/hooks"]) mkdirSync(join(base, dir), { recursive: true });
-  copyFileSync(pluginPath, join(base, ".opencode/sherpa.js"));
+  for (const dir of [".opencode", "agents", "scripts/hooks", "skills"]) mkdirSync(join(base, dir), { recursive: true });
+  cpSync(dirname(pluginPath), join(base, ".opencode"), { recursive: true });
   writeFileSync(join(base, "package.json"), '{"type":"module"}\n');
   for (const [file, text] of Object.entries(agents)) writeFileSync(join(base, "agents", file), text);
   for (const [file, text] of Object.entries(guards)) writeFileSync(join(base, "scripts/hooks", file), text);
