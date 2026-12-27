@@ -3,7 +3,6 @@ name: correctness-reviewer
 package: sherpa
 description: Build-layer step reviewer, read-only. Is the step done right; correctness, architecture, minimality, security, tests. Never judges acceptance.
 tools: read, grep, find, ls, bash, write
-thinking: high
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false

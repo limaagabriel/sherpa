@@ -26,7 +26,6 @@ codexHeaderComment: |-
 codexBody: |-
   Body line.
 piTools: read, grep
-piThinking: high
 piGist: |-
   Gist line.
 ---
@@ -49,14 +48,24 @@ sandbox_mode = \"read-only\"
 developer_instructions = '''
 Body line.
 '''"
-assert_eq pi-head "$(head -n 10 "$tmp/pi/demo.md" | tr '\n' '|')" \
-  "---|name: demo|package: sherpa|description: A demo.|tools: read, grep|thinking: high|systemPromptMode: replace|inheritProjectContext: true|inheritSkills: false|---|"
+assert_eq pi-head "$(head -n 9 "$tmp/pi/demo.md" | tr '\n' '|')" \
+  "---|name: demo|package: sherpa|description: A demo.|tools: read, grep|systemPromptMode: replace|inheritProjectContext: true|inheritSkills: false|---|"
 assert_eq pi-tail "$(tail -n 1 "$tmp/pi/demo.md")" "Gist line."
-assert_eq pi-root-lines "$(sed -n '12,18p' "$tmp/pi/demo.md" | cut -c1-20 | tr '\n' '|')" \
+assert_eq pi-root-lines "$(sed -n '11,17p' "$tmp/pi/demo.md" | cut -c1-20 | tr '\n' '|')" \
   "You are sherpa's dem||Resolve the sherpa p|1. \`\$SHERPA_PLUGIN_R|2. Else \`~/.pi/agent|3. Else \`~/.pi/agent||"
 
 mkagent "bad ''' quote"; build; assert_exit guard-triple-quote $? 1
 mkagent "bad: colon"; build; assert_exit guard-plain-scalar $? 1
+
+# No real pi twin names a model or thinking level: the user's own settings decide both.
+mkdir -p "$tmp/real-codex" "$tmp/real-pi"
+TWINS_CODEX_DIR="$tmp/real-codex" TWINS_PI_DIR="$tmp/real-pi" bash "$here/build-twins.sh" 2>/dev/null
+assert_exit real-build $? 0
+assert_eq real-twin-count "$(ls "$tmp/real-pi" | wc -l)" "$(ls "$here"/../../agents/*.md | wc -l)"
+assert_eq pi-no-model-or-thinking "$(awk '
+  FNR == 1 { fences = 0 }
+  /^---$/ { fences++; next }
+  fences == 1 && /^(model|thinking):/ { print FILENAME ": " $0 }' "$tmp"/real-pi/*.md)" ""
 
 [ "$fail" -eq 0 ] && echo "PASS: all twin cases" || echo "FAILED"
 exit "$fail"

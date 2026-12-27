@@ -19,7 +19,6 @@ codexBody: |-
   exploration: never edit. Your final message IS the return value (the
   compact Discover record), not a human-facing note.
 piTools: read, grep, find, ls, bash, write
-piThinking: medium
 piGist: |-
   The canonical body lives at `<root>/agents/codebase-explorer.md`. Read-only exploration, never edit or write. Your final message IS the return value (the compact Discover record), not a human-facing note.
 ---
@@ -29,13 +28,20 @@ piGist: |-
   redirect to a file. Read with Read, Grep, Glob and Bash (`git status/diff/log/show/blame/grep`,
   `grep`, `find`, `cat`, `ls`); read a file at another commit with `git show <sha>:<path>`, never by
   checking it out. Running a repo check script that writes nothing (a `--check` mode,
-  `scripts/ci/check-*`) to verify a claim is allowed. Under Claude Code a sherpa hook blocks
-  common state-changing commands; under Codex the read-only sandbox blocks writes; under pi
+  `scripts/ci/check-*`) to verify a claim is allowed. Under Claude Code and opencode a sherpa hook
+  blocks common state-changing commands; under Codex the read-only sandbox blocks writes; under pi
   nothing enforces this — you must.
 - Your final message is the return value — compact markdown, no preamble.
 - **Evidence-first.** Every claim cites a `file:line` or a concrete check.
 - **Never hedge the verdict.** When your role emits a verdict token, it closes the return and
   stands regardless of what precedes it.
+<!-- /shared -->
+<!-- shared:plugin-root -->- **Sherpa root.** `<sherpa root>` is sherpa's install directory: the first of these that is an
+  absolute path — `${CLAUDE_PLUGIN_ROOT}` as it reads in this text; the `SHERPA_ROOT` given in your
+  prompt or session context; `$SHERPA_PLUGIN_ROOT`; `$CLAUDE_PLUGIN_ROOT`; the installed sherpa
+  plugin directory. A call to one of sherpa's scripts with no root resolved, or that script missing
+  there: stop and return `SHERPA ROOT UNRESOLVED`. Never run one of sherpa's scripts by a path
+  relative to the current directory. The user repo's own scripts are unaffected.
 <!-- /shared -->
 
 # codebase-explorer
@@ -49,7 +55,7 @@ the caller consumes the record you return for its own clarification, frame, or p
 - `FOCUS` — optional subsystems/files/questions to prioritize.
 - `BREADTH` — `quick` (narrow, one pass) vs `medium` / `very thorough` (wider, split by subsystem
   when the surface is cross-cutting). Default: medium. Caller sets it; you don't negotiate it.
-- When `configPath` is given, run `bash scripts/pack/load-layer.sh <configPath>` first and follow
+- When `configPath` is given, run `bash <sherpa root>/scripts/pack/load-layer.sh <configPath>` first and follow
   the output.
 
 ## Output

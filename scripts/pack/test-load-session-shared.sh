@@ -27,7 +27,7 @@ mkdir -p "$tmp/nomatch" "$tmp/proj/.sherpa" "$sh"
 echo "name: proj" >"$tmp/proj/.sherpa/project.yaml"
 
 # neither shared nor project -> exactly today's generic output.
-assert_eq neither-ctx "$(ctx "$tmp/nomatch")" "$primer"
+assert_eq neither-ctx "$(ctx "$tmp/nomatch")" "SHERPA_ROOT: $(cd "$here/../.." && pwd)"$'\n\n'"$primer"
 assert_contains neither-msg "$(msg "$tmp/nomatch")" "running generic"
 
 # shared only -> name=shared configPath=none plus the shared rules.

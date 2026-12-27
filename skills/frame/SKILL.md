@@ -14,11 +14,19 @@ description: Frame layer. Turns a fuzzy task into the frame — scout, problem s
   recommended option first. A pure preference question skips the walk. Skip the introduction for a
   surface the reader already showed they know. The test for any human-facing prose: the reader
   must be able to act on it without opening the code — otherwise introduce or translate the term.
-- **Harness:** under Codex/pi, read Claude-specific tool mentions per
-  `${CLAUDE_PLUGIN_ROOT}/protocols/harness/codex.md` / `pi.md`.
-- **Pack:** forward `configPath` to every subagent; each resolves it itself via
-  `bash scripts/pack/load-layer.sh <configPath> <layer>`. `configPath=none` counts as announced —
-  forward it verbatim.
+- **Harness:** under Codex/pi/opencode, read Claude-specific tool mentions per
+  `${CLAUDE_PLUGIN_ROOT}/protocols/harness/codex.md` / `pi.md` / `opencode.md`.
+- **Pack:** forward `configPath` and `SHERPA_ROOT` (the resolved `<sherpa root>`) to every
+  subagent; each resolves the pack itself via
+  `bash <sherpa root>/scripts/pack/load-layer.sh <configPath> <layer>`. `configPath=none` counts as
+  announced — forward it verbatim.
+<!-- /shared -->
+<!-- shared:plugin-root -->- **Sherpa root.** `<sherpa root>` is sherpa's install directory: the first of these that is an
+  absolute path — `${CLAUDE_PLUGIN_ROOT}` as it reads in this text; the `SHERPA_ROOT` given in your
+  prompt or session context; `$SHERPA_PLUGIN_ROOT`; `$CLAUDE_PLUGIN_ROOT`; the installed sherpa
+  plugin directory. A call to one of sherpa's scripts with no root resolved, or that script missing
+  there: stop and return `SHERPA ROOT UNRESOLVED`. Never run one of sherpa's scripts by a path
+  relative to the current directory. The user repo's own scripts are unaffected.
 <!-- /shared -->
 <!-- shared:unattended -->Args start with `--unattended` → read `${CLAUDE_PLUGIN_ROOT}/protocols/unattended.md` first; it overrides every ask/wait in this skill.
 <!-- /shared -->

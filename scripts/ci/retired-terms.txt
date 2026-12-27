@@ -34,3 +34,6 @@ check-retired-terms
 [Pp]re-plans?
 readiness-reviewer
 quality-reviewer
+bash (\./)?scripts/(pack|guardrails)/[A-Za-z0-9_-]+\.sh
+`guardrails/[A-Za-z0-9_-]+\.sh
+<plugin root>

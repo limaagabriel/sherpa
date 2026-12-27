@@ -33,11 +33,10 @@ write_codex_twin() {
 
 write_pi_twin() {
   local name="$1" fm="$2"
-  local description tools thinking gist
+  local description tools gist
 
   description="$(fm_get "$name" "$fm" description)"
   tools="$(fm_get "$name" "$fm" piTools)"
-  thinking="$(fm_get "$name" "$fm" piThinking)"
   gist="$(fm_get "$name" "$fm" piGist)"
 
   guard_yaml_plain_scalar "$name" description "$description"
@@ -49,7 +48,6 @@ write_pi_twin() {
     printf 'package: sherpa\n'
     printf 'description: %s\n' "$description"
     printf 'tools: %s\n' "$tools"
-    printf 'thinking: %s\n' "$thinking"
     printf 'systemPromptMode: replace\n'
     printf 'inheritProjectContext: true\n'
     printf 'inheritSkills: false\n'

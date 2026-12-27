@@ -3,7 +3,6 @@ name: engineering-reviewer
 package: sherpa
 description: Read-only shape-layer adversary. Attacks a plan's engineering quality — reuse, simplicity, minimality, readability, commit history, architecture, code style. Never sees a diff. Returns OK | GAPS.
 tools: read, grep, find, ls, bash, write
-thinking: high
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false

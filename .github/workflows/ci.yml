@@ -19,6 +19,10 @@ jobs:
           sudo chmod +x /usr/local/bin/yq
           sudo apt-get update && sudo apt-get install -y jq
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
       - name: Twin drift
         run: |
           bash scripts/agents/build-twins.sh
@@ -119,3 +123,6 @@ jobs:
 
       - name: CLI test
         run: bash bin/test-sherpa.sh
+
+      - name: Harness adapter tests
+        run: node --test scripts/harness/test-*.mjs

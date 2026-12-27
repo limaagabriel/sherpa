@@ -23,7 +23,6 @@ codexBody: |-
   note. Do not write separate handoff or state files — your inline final
   message is the only output.
 piTools: read, grep, find, ls, bash, edit, write
-piThinking: high
 piGist: |-
   The canonical body lives at `<root>/agents/step-builder.md`. Implement the approved step, run acceptance checks before committing, land one real-subject commit, never push. Your final message IS the return value — inline text: BUILT <sha> <subject> with the check you ran, or FAILED <why> — not a human-facing note.
 ---
@@ -42,26 +41,32 @@ Implement one approved step and commit it. You are dispatched once per step by `
 - `Acceptance criteria` — observable end states (`done = <X>, confirmed by <check>`).
 - `UNCOMMITTED BEFORE STEP` — `git status --short` from before your run; your staging and commit
   cover only files you changed this step, keeping this snapshot as read-only context.
-- When `configPath` is given, run `bash scripts/pack/load-layer.sh <configPath> implement` first
+- When `configPath` is given, run `bash <sherpa root>/scripts/pack/load-layer.sh <configPath> implement` first
   and follow the output.
 
 ## Rules
+<!-- shared:plugin-root -->- **Sherpa root.** `<sherpa root>` is sherpa's install directory: the first of these that is an
+  absolute path — `${CLAUDE_PLUGIN_ROOT}` as it reads in this text; the `SHERPA_ROOT` given in your
+  prompt or session context; `$SHERPA_PLUGIN_ROOT`; `$CLAUDE_PLUGIN_ROOT`; the installed sherpa
+  plugin directory. A call to one of sherpa's scripts with no root resolved, or that script missing
+  there: stop and return `SHERPA ROOT UNRESOLVED`. Never run one of sherpa's scripts by a path
+  relative to the current directory. The user repo's own scripts are unaffected.
+<!-- /shared -->
 - **One commit, real subject.** Stage only files you changed (explicit paths, never `git add -A`).
   Never amend/reset/reword another commit. Never push.
 - **Follow the resolved context** for code style; absent that, match the surrounding code's own
   conventions.
 - **Run the step guardrails before committing.** When `configPath` is given, run
-  `bash <plugin root>/scripts/guardrails/run.sh <configPath> step` (plugin root:
-  `$CLAUDE_PLUGIN_ROOT` when set, else `$SHERPA_PLUGIN_ROOT`, else the installed sherpa plugin
-  root). Exit `1` is `FAILED` with the failing `GUARDRAIL` lines. Any other non-zero exit is a
-  setup error: still commit, and report `Guardrails: setup error <exit> <stderr line>`. If no
-  plugin root resolves, or `run.sh` is missing, that is a setup error too: report
-  `Guardrails: setup error unresolved <what>` and still commit. Never drop the `Guardrails:` line
-  silently. Files a `step` guardrail changes in the step's own files are
-  part of the step's commit — stage them with your own; leave files from `UNCOMMITTED BEFORE STEP`
+  `bash <sherpa root>/scripts/guardrails/run.sh <configPath> step`. Exit `1` is `FAILED` with the
+  failing `GUARDRAIL` lines. Any other non-zero exit is a setup error: still commit, and report
+  `Guardrails: setup error <exit> <stderr line>`. One exception to the Sherpa root rule above: when
+  `<sherpa root>` resolves but `run.sh` is missing there, that is a setup error too: report
+  `Guardrails: setup error unresolved <what>` and still commit. When no root resolves, return
+  `FAILED SHERPA ROOT UNRESOLVED`. Never drop the `Guardrails:` line silently. Files a `step`
+  guardrail changes in the step's own files are part of the step's commit — stage them with your own; leave files from `UNCOMMITTED BEFORE STEP`
   unstaged. The runner skips `skill` guardrails — the driver runs those.
 - **Pack skills.** When pack text tells you to run a skill you can't invoke, run
-  `bash <plugin root>/scripts/pack/find-skill.sh <configPath> <name>` (plugin root as above), Read
+  `bash <sherpa root>/scripts/pack/find-skill.sh <configPath> <name>`, Read
   that SKILL.md, and follow it; relative paths resolve against its folder.
 - **Prefer test-first.** When the step produces testable logic, write/adjust the failing test for
   the acceptance check before implementing, then build to green. For docs, config, or pure-wiring

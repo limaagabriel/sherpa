@@ -84,5 +84,13 @@ osk=$(ctx "$tmp/sk")
 assert_contains sk-header "$osk" "PACK SKILLS — run one with /invoke <name> [args] when the request matches:"
 assert_contains sk-entry "$osk" "- ship: Ship it"
 assert_not_contains sk-first-sentence "$osk" "Extra"
+# root) SHERPA_ROOT comes first, absolute and sherpa's own, even from a repo with its own script.
+sherpa_root=$(cd "$here/../.." && pwd)
+mkyaml "$tmp/root/.sherpa/project.yaml" proj-root
+mkdir -p "$tmp/root/scripts/pack" && : >"$tmp/root/scripts/pack/load-layer.sh"
+oroot=$(cd "$tmp/root" && ctx "$tmp/root")
+assert_contains root-first-line "${oroot%%$'\n'*}|" "SHERPA_ROOT: $sherpa_root|"
+onone=$(ctx "$tmp/nomatch")
+assert_contains root-no-match "${onone%%$'\n'*}|" "SHERPA_ROOT: $sherpa_root|"
 [ "$fail" -eq 0 ] && echo "PASS: all resolution cases" || echo "FAILED"
 exit "$fail"

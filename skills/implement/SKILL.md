@@ -14,11 +14,19 @@ description: Build layer. Builds an approved plan from /shape (or a bare task ar
   recommended option first. A pure preference question skips the walk. Skip the introduction for a
   surface the reader already showed they know. The test for any human-facing prose: the reader
   must be able to act on it without opening the code — otherwise introduce or translate the term.
-- **Harness:** under Codex/pi, read Claude-specific tool mentions per
-  `${CLAUDE_PLUGIN_ROOT}/protocols/harness/codex.md` / `pi.md`.
-- **Pack:** forward `configPath` to every subagent; each resolves it itself via
-  `bash scripts/pack/load-layer.sh <configPath> <layer>`. `configPath=none` counts as announced —
-  forward it verbatim.
+- **Harness:** under Codex/pi/opencode, read Claude-specific tool mentions per
+  `${CLAUDE_PLUGIN_ROOT}/protocols/harness/codex.md` / `pi.md` / `opencode.md`.
+- **Pack:** forward `configPath` and `SHERPA_ROOT` (the resolved `<sherpa root>`) to every
+  subagent; each resolves the pack itself via
+  `bash <sherpa root>/scripts/pack/load-layer.sh <configPath> <layer>`. `configPath=none` counts as
+  announced — forward it verbatim.
+<!-- /shared -->
+<!-- shared:plugin-root -->- **Sherpa root.** `<sherpa root>` is sherpa's install directory: the first of these that is an
+  absolute path — `${CLAUDE_PLUGIN_ROOT}` as it reads in this text; the `SHERPA_ROOT` given in your
+  prompt or session context; `$SHERPA_PLUGIN_ROOT`; `$CLAUDE_PLUGIN_ROOT`; the installed sherpa
+  plugin directory. A call to one of sherpa's scripts with no root resolved, or that script missing
+  there: stop and return `SHERPA ROOT UNRESOLVED`. Never run one of sherpa's scripts by a path
+  relative to the current directory. The user repo's own scripts are unaffected.
 <!-- /shared -->
 <!-- shared:unattended -->Args start with `--unattended` → read `${CLAUDE_PLUGIN_ROOT}/protocols/unattended.md` first; it overrides every ask/wait in this skill.
 <!-- /shared -->
@@ -107,7 +115,7 @@ start here directly. Pressure lives per step (acceptance + correctness); a Valid
        triggers hit.
    - **Skill guardrails** (every step, mechanical ones too — a guardrail is the user's rule, not a risk
      call). On `BUILT`, when `configPath` is announced, run `/invoke <skill> <args>` for each `skill` entry from
-     `guardrails/list.sh <configPath> step skill`, with the step's range. A skill that
+     `bash <sherpa root>/scripts/guardrails/list.sh <configPath> step skill`, with the step's range. A skill that
      fails (its report names any failure or blocking finding) joins the fold-in brief as a `Blocking`
      item. The ledger records `GUARDRAIL <name>: pass|fail`.
 3. **Verdicts.** The step's verdict is the worse of the two reviewers': `BLOCK > FIX > PASS`.
@@ -139,9 +147,9 @@ start here directly. Pressure lives per step (acceptance + correctness); a Valid
       the run's first `UNCOMMITTED BEFORE STEP`. Any `Guardrails: setup error` row fails. Record
       `PROCESS: pass|fail <reason>` and the ledger table for the Run report Details.
    2. **Guardrails**, when `configPath` is announced. Run
-      `bash <plugin root>/scripts/guardrails/run.sh <configPath> end` (exit 1 and exit 2 both fail).
+      `bash <sherpa root>/scripts/guardrails/run.sh <configPath> end` (exit 1 and exit 2 both fail).
       Then run `/invoke <skill> <args>` for each `skill` entry from
-      `guardrails/list.sh <configPath> end skill`; a skill fails when its report names any failure or blocking finding. Record
+      `bash <sherpa root>/scripts/guardrails/list.sh <configPath> end skill`; a skill fails when its report names any failure or blocking finding. Record
       `GUARDRAIL <name>: pass|fail` per skill and `GUARDRAILS: pass|fail` overall for the Run report
       Details.
    3. **Goal check.** Run the plan's Block 3 "how it's verified" once — execute whatever part of the

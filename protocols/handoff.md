@@ -25,5 +25,8 @@ context holds one line instead of the whole text. Any skill or agent may use it.
 ## Enforcement
 - **Claude Code:** `scripts/hooks/guard-write.sh` denies a read-only sherpa agent any `Write` or
   `Edit` outside `${TMPDIR:-/tmp}/sherpa-*/`.
+- **opencode:** the sherpa plugin's hook (`.opencode/sherpa.js`) runs the same `guard-write.sh` on a
+  read-only sherpa role's `write`, and refuses its `edit` and `patch`. So a model that is offered
+  `patch` instead of `write` returns its output inline.
 - **pi:** nothing enforces it; the agent must keep writes inside `HANDOFF`.
 - **Codex:** the read-only sandbox blocks the write, so agents fall back to the inline return.

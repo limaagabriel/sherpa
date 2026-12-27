@@ -1,7 +1,10 @@
 {
   "name": "sherpa",
-  "version": "0.44.0",
+  "version": "0.45.0",
   "type": "module",
+  "exports": {
+    ".": "./.opencode/sherpa.js"
+  },
   "bin": {
     "sherpa": "bin/sherpa"
   },

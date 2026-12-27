@@ -26,5 +26,22 @@ mkdir -p "$tmp/rt-clean/skills"
 REPO_ROOT="$tmp/rt-clean" TERMS_FILE="$tmp/terms.txt" SCAN_PATHS="skills" "$guard" >"$tmp/rt-clean.out" 2>&1
 assert_exit rt-clean-exit-0 "$?" 0
 
+# real terms file: each planted relative script call or old root placeholder -> exit 1.
+plant() {
+  mkdir -p "$tmp/$1/skills"
+  (cd "$tmp/$1" && git init -q && printf '%s\n' "$2" >skills/planted.md && git add -A)
+  REPO_ROOT="$tmp/$1" TERMS_FILE="$here/retired-terms.txt" SCAN_PATHS="skills" "$guard" >"$tmp/$1.out" 2>&1
+}
+plant rt-pack 'run `bash scripts/pack/load-layer.sh <configPath>` first'
+assert_exit rt-pack-call-exit-1 "$?" 1
+plant rt-guard 'run `bash scripts/guardrails/run.sh <configPath> end`'
+assert_exit rt-guardrails-call-exit-1 "$?" 1
+plant rt-bare 'from `guardrails/list.sh <configPath> step skill`'
+assert_exit rt-bare-guardrails-exit-1 "$?" 1
+plant rt-root 'run `bash <plugin root>/scripts/pack/find-skill.sh x`'
+assert_exit rt-placeholder-exit-1 "$?" 1
+plant rt-ok 'run `bash <sherpa root>/scripts/guardrails/list.sh <configPath>`'
+assert_exit rt-rooted-call-exit-0 "$?" 0
+
 [ "$fail" -eq 0 ] && echo "PASS: check-terms cases" || echo "FAILED"
 exit "$fail"
