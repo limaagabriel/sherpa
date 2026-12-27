@@ -41,8 +41,9 @@ const BASE = [
   { action: "read", resource: "*.env.example", effect: "allow" },
 ];
 
-function fakeHost() {
-  const agents = new Map();
+// `models`: agent id -> the model the user's own config already set on it.
+function fakeHost(models = {}) {
+  const agents = new Map(Object.entries(models).map(([id, model]) => [id, { permissions: [...BASE], model }]));
   const hooks = new Map();
   const ctx = {
     agent: {
@@ -66,8 +67,8 @@ function fakeHost() {
   return { agents, hooks, ctx, call };
 }
 
-async function load(path = pluginPath) {
-  const host = fakeHost();
+async function load(path = pluginPath, models = {}) {
+  const host = fakeHost(models);
   const { default: plugin } = await import(pathToFileURL(path));
   assert.equal(plugin.id, "sherpa");
   await plugin.setup(host.ctx);
@@ -88,6 +89,15 @@ test("the eleven roles are registered as subagents that use the session's model"
     assert.ok(!agent.system.includes("${CLAUDE_PLUGIN_ROOT}"), id);
     assert.ok(agent.system.includes(`\`${root}\` as it reads in this text`), id);
     assert.ok(!agent.system.startsWith("---"), id);
+  }
+});
+
+test("a model the user set on a role survives registration", async () => {
+  const models = Object.fromEntries([...READ_ONLY, WRITABLE].map((id) => [id, `mine/${id}`]));
+  const { agents } = await load(pluginPath, models);
+  for (const [id, model] of Object.entries(models)) {
+    assert.equal(agents.get(id).mode, "subagent", id);
+    assert.equal(agents.get(id).model, model, id);
   }
 });
 

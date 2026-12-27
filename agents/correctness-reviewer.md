@@ -22,7 +22,6 @@ codexBody: |-
   criteria. Your final message IS the return value (per-finding tiered results
   + overall verdict), not a human-facing note.
 piTools: read, grep, find, ls, bash, write
-piThinking: high
 piGist: |-
   The canonical body lives at `<root>/agents/correctness-reviewer.md`. Read-only: audit the diff for correctness, architecture, minimality, security (when triggered) and tests; never judge acceptance criteria; never edit or write. Your final message IS the return value (the findings), not a human-facing note.
 ---

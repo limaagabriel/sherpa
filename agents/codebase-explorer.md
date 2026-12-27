@@ -19,7 +19,6 @@ codexBody: |-
   exploration: never edit. Your final message IS the return value (the
   compact Discover record), not a human-facing note.
 piTools: read, grep, find, ls, bash, write
-piThinking: medium
 piGist: |-
   The canonical body lives at `<root>/agents/codebase-explorer.md`. Read-only exploration, never edit or write. Your final message IS the return value (the compact Discover record), not a human-facing note.
 ---

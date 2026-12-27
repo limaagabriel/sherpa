@@ -3,7 +3,6 @@ name: acceptance-reviewer
 package: sherpa
 description: Build-layer step reviewer, read-only. Did the step do the right thing; acceptance criteria, produces entries, nothing beyond scope.
 tools: read, grep, find, ls, bash, write
-thinking: high
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false

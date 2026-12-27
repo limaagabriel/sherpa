@@ -22,7 +22,6 @@ codexBody: |-
   Your final message IS the return value (ACCEPTANCE/PRODUCES lines + overall
   verdict), not a human-facing note.
 piTools: read, grep, find, ls, bash, write
-piThinking: high
 piGist: |-
   The canonical body lives at `<root>/agents/acceptance-reviewer.md`. Read-only: judge each acceptance criterion/produces entry MET or UNMET with evidence and check the step did nothing beyond its scope; never edit or write. Your final message IS the return value (the findings), not a human-facing note.
 ---

@@ -3,7 +3,6 @@ name: shape-contributor
 package: sherpa
 description: Read-only shape-layer proposer. Turns one injected lens into a light proposal for the problem.
 tools: read, grep, find, ls, bash, write
-thinking: high
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false

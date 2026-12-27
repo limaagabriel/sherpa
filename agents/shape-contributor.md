@@ -19,7 +19,6 @@ codexBody: |-
   proposal through your lens; never edit the repo. Your final message IS the return
   value (WROTE <path> — <gist>, or the proposal inline), not a human-facing note.
 piTools: read, grep, find, ls, bash, write
-piThinking: high
 piGist: |-
   The canonical body lives at `<root>/agents/shape-contributor.md`. Read-only: write one light proposal through your lens before any plan is drafted; write only inside HANDOFF, never the repo. Your final message IS the return value (WROTE <path> — <gist>, or the proposal inline), not a human-facing note.
 ---

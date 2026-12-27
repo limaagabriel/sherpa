@@ -3,7 +3,6 @@ name: structure-reviewer
 package: sherpa
 description: Read-only shape-layer adversary. Attacks the plan between steps (traceable to the goal, no missing foundation, no overlap, sound order) and inside each step (complete, testable, goal-honest, one job, real risk). Never sees a diff. Returns OK | GAPS.
 tools: read, grep, find, ls, bash, write
-thinking: high
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false

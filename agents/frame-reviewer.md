@@ -19,7 +19,6 @@ codexBody: |-
   problem statement, discovery, and open questions with evidence; never edit. Your final
   message IS the return value (VERDICT: OK | GAPS), not a human-facing note.
 piTools: read, grep, find, ls, bash, write
-piThinking: high
 piGist: |-
   The canonical body lives at `<root>/agents/frame-reviewer.md`. Read-only: attack the frame's problem statement, discovery, and open questions; never edit or write. Your final message IS the return value (VERDICT: OK | GAPS), not a human-facing note.
 ---

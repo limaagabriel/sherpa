@@ -3,7 +3,6 @@ name: shape-builder
 package: sherpa
 description: Shape-layer plan drafter. Weighs proposals against the problem; writes the draft plan and Contributions table.
 tools: read, grep, find, ls, bash, write
-thinking: high
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false

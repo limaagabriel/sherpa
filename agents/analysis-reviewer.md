@@ -19,7 +19,6 @@ codexBody: |-
   finding with evidence; never edit. Your final message IS the return value
   (one verdict line per finding), not a human-facing note.
 piTools: read, grep, find, ls, bash, write
-piThinking: high
 piGist: |-
   The canonical body lives at `<root>/agents/analysis-reviewer.md`. Read-only: try to refute each /analyze finding against the code; never edit or write. Your final message IS the return value (one verdict line per finding), not a human-facing note.
 ---

@@ -61,6 +61,18 @@ Known gaps:
 - Waiting for the reviewers to report is an instruction to the model. The plugin does not enforce it.
 - The shell guard for read-only agents is a list of patterns, not a sandbox (same as Claude Code).
 
+### Models on pi and opencode
+
+Under pi and opencode, sherpa sets no model and no thinking level for its roles, so it never asks for
+a model your provider does not offer. A role runs on your current session's model unless you override
+it:
+
+- opencode: `agents.sherpa-<role>.model` in your opencode config, such as `agents.sherpa-code-reviewer.model`.
+- pi: `subagents.agentOverrides["sherpa.<role>"].model`, or `subagents.defaultModel` for all subagents.
+  For deeper reviews, set `subagents.defaultThinking` or a per-role `thinking`; a `:level` suffix on a
+  configured model wins over both. The full order is in
+  [.pi/agents/README.md](.pi/agents/README.md#model-and-thinking-level).
+
 ## Usage
 
 | Skill | Does | Start here when |

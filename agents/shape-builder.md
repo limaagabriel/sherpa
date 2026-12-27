@@ -20,7 +20,6 @@ codexBody: |-
   Your final message IS the return value (WROTE <path> plus the Contributions rows
   and any OPEN lines), not a human-facing note.
 piTools: read, grep, find, ls, bash, write
-piThinking: high
 piGist: |-
   The canonical body lives at `<root>/agents/shape-builder.md`. Read-only: draft the plan from the problem and the proposals, write only inside HANDOFF, never edit the repo, never ask the user. Your final message IS the return value (WROTE <path> plus the Contributions rows and any OPEN lines), not a human-facing note.
 ---

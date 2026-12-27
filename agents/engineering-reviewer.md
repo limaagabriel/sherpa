@@ -19,7 +19,6 @@ codexBody: |-
   engineering quality with evidence; never edit. Your final message IS the return
   value (VERDICT: OK | GAPS), not a human-facing note.
 piTools: read, grep, find, ls, bash, write
-piThinking: high
 piGist: |-
   The canonical body lives at `<root>/agents/engineering-reviewer.md`. Read-only: attack the drafted plan's engineering quality before any step is built; never edit or write. Your final message IS the return value (VERDICT: OK | GAPS), not a human-facing note.
 ---
