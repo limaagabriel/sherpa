@@ -209,8 +209,16 @@ test("a failed or unusable load is stated in the context with its cause", async 
   }
 });
 
+test("a loader that fails without reading its input is stated with its error", async () => {
+  // Past what the stdin pipe holds (about 200 KB on Linux), so writing it fails unless the loader reads it.
+  const sessions = { s: session("/x".repeat(2_000_000)) };
+  const host = await load({ sessions }, fakeRoot("load-unread", { loader: "echo boom >&2; exit 3" }).path);
+  assert.match(await host.request("context", "s"), /SHERPA CONTEXT NOT LOADED: .*\(exit 3: boom\)/);
+});
+
 // Each run adds a line to `runs`; the script fails until there are more than `failures` of them.
-const flakyLoader = (failures) => `echo run >>"$(dirname "$0")/runs"
+const flakyLoader = (failures) => `cat >/dev/null
+echo run >>"$(dirname "$0")/runs"
 [ "$(wc -l <"$(dirname "$0")/runs")" -gt ${failures} ] || { echo busy >&2; exit 1; }
 jq -n '{hookSpecificOutput:{additionalContext:"LOADED AT LAST"}}'
 `;

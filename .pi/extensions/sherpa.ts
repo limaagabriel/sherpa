@@ -57,7 +57,9 @@ function resolvePackContext(cwd: string): string {
 		input: JSON.stringify({ cwd }),
 		encoding: "utf8",
 	});
-	if (result.error) return loadFailure(result.error.message);
+	// EPIPE only says the script did not take the whole input; how it ended, checked below, says more.
+	const error = result.error as NodeJS.ErrnoException | undefined;
+	if (error && error.code !== "EPIPE") return loadFailure(error.message);
 	if (result.status !== 0) {
 		const ended = result.status === null ? `was killed by ${result.signal}` : `exited ${result.status}`;
 		return loadFailure(`it ${ended}: ${result.stderr.trim().slice(-500) || "no error output"}`);

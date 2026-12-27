@@ -22,7 +22,7 @@ process.chdir(tmp);
 
 // The host registers handlers and replays pi's contract for `context`: handlers get a copy of
 // the stored history, and what they return is sent to the model but never stored.
-async function startSession(extensionPath = adapter) {
+async function startSession(extensionPath = adapter, cwd) {
   const handlers = new Map();
   const { default: extension } = await import(pathToFileURL(extensionPath).href);
   extension({ on: (name, handler) => handlers.set(name, [...(handlers.get(name) ?? []), handler]) });
@@ -37,7 +37,7 @@ async function startSession(extensionPath = adapter) {
     return (await emit("context", { messages }))?.messages ?? messages;
   };
 
-  await emit("session_start", { reason: "startup" });
+  await emit("session_start", { reason: "startup", cwd });
   return { emit, request };
 }
 
@@ -113,13 +113,13 @@ test("a first prompt that quotes the marker still gets the context", async () =>
 });
 
 // A copy of the adapter beside a stand-in load-session.sh.
-async function startWithResolver(name, script) {
+async function startWithResolver(name, script, cwd) {
   const extensionPath = join(tmp, name, ".pi/extensions/sherpa.ts");
   mkdirSync(dirname(extensionPath), { recursive: true });
   mkdirSync(join(tmp, name, "scripts/pack"), { recursive: true });
   copyFileSync(adapter, extensionPath);
   writeFileSync(join(tmp, name, "scripts/pack/load-session.sh"), script);
-  const { request } = await startSession(extensionPath);
+  const { request } = await startSession(extensionPath, cwd);
   return textOf(onlyBootstrap(await request([user("one")])));
 }
 
@@ -128,9 +128,25 @@ test("a failing loader is stated in the context, with its error", async () => {
   assert.match(text, /SHERPA CONTEXT NOT LOADED.*exited 3: boom: no such pack/);
 });
 
+test("a loader that does not read its input is judged by how it ended", async () => {
+  // Past what the stdin pipe holds (about 200 KB on Linux), so writing it fails unless the loader reads it.
+  const cwd = "/x".repeat(2_000_000);
+  const failing = await startWithResolver("unread-exit", "echo 'boom: no such pack' >&2\nexit 3\n", cwd);
+  assert.match(failing, /SHERPA CONTEXT NOT LOADED.*exited 3: boom: no such pack/);
+  assert.match(await startWithResolver("unread-zero", "echo '{}'\n", cwd), /NOT LOADED.*no additionalContext/);
+});
+
 test("unusable loader output is stated in the context", async () => {
   assert.match(await startWithResolver("garbled", "echo not-json\n"), /NOT LOADED.*not JSON/);
   assert.match(await startWithResolver("hollow", "echo '{}'\n"), /NOT LOADED.*no additionalContext/);
+});
+
+test("a loader that cannot be started is stated in the context", async (t) => {
+  const path = process.env.PATH;
+  t.after(() => (process.env.PATH = path));
+  process.env.PATH = join(tmp, "no-such-dir");
+  const { request } = await startSession();
+  assert.match(textOf(onlyBootstrap(await request([user("one")]))), /NOT LOADED.*spawnSync bash ENOENT/);
 });
 
 test("jq missing from PATH is stated in the context", async (t) => {

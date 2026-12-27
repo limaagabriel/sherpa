@@ -286,6 +286,35 @@ test("a hanging guard refuses the call", { timeout: 20_000 }, async (t) => {
   }
 });
 
+// Past what the stdin pipe holds (about 200 KB on Linux), so writing it fails unless the script reads it.
+const UNREAD = "x".repeat(4_000_000);
+
+test("a guard that leaves a call too large to write unread refuses it, saying how it ended", async () => {
+  const cases = {
+    "unread-exit": ["echo boom >&2\nexit 3\n", "exit 3: boom"],
+    "unread-zero": ["exit 0\n", "exited without reading its input"],
+    // Something else still holds stdin, so writing the call fails without an error.
+    "unread-held": ["(sleep 2 <&0 >/dev/null 2>&1 &)\nexit 0\n", "exited without reading its input"],
+  };
+  for (const [name, [script, why]] of Object.entries(cases)) {
+    const { call } = await load(fakeRoot(name, { guards: bothGuards(script) }));
+    for (const [tool, input] of [shell(UNREAD), write(`/${UNREAD}`)]) {
+      await assert.rejects(
+        call("sherpa-reviewer", tool, input),
+        { message: new RegExp(`^sherpa: .*failed: ${why}$`) },
+        `${name} ${tool}`,
+      );
+    }
+  }
+});
+
+test("a script that closes its stdin and hangs still times out", async () => {
+  const { runScript } = await import(pathToFileURL(join(root, ".opencode/run-script.js")));
+  const script = join(tmp, "closes-stdin.sh");
+  writeFileSync(script, "exec 0<&-\nexec sleep 30\n");
+  await assert.rejects(runScript(script, UNREAD, { timeoutMs: 1_000 }), { message: "timed out" });
+});
+
 test("a guard that cannot be started refuses the call", async (t) => {
   const { call } = await load();
   const path = process.env.PATH;
