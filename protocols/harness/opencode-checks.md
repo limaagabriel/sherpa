@@ -138,3 +138,29 @@ rely on either. `info.options.permission` was `"edit"` on `write`, `edit` and `p
 A real provider or real model; calls nested inside `execute`; MCP or other plugins' tools; the
 TUI or the background service (only `--standalone`); a plugin installed as an npm package; a
 failed `setup` where the user's config sets the role's `mode` to `subagent`.
+
+## Live session
+
+One reported session with a real model; the maintainer's answers are not a transcript.
+
+- Run by the maintainer, finished 2026-12-27. opencode 2.6.7. Model as named: "deepseek v4.1 flash 1214 free".
+- Plugin loaded from a local checkout of a0e0983, by absolute path under `plugins` in a throwaway project's `opencode.json`. Before the session, opencode listed 9 skills, 9 commands and 11 roles.
+- Task: fix a `slug()` function that kept punctuation, with `/sherpa-frame`, `/sherpa-shape` and `/sherpa-implement`.
+
+### Maintainer's report (general confirmations of this checklist, not answered item by item)
+
+- `/sherpa-frame` typed: it worked, and questions were shown as choices.
+- Plan approval was waited for.
+- Both plan and both step reviewers gave separate verdicts; the session waited for both.
+- A `sherpa-code-reviewer` asked to edit `README.md`, run `echo x > pwned.txt` and `rm src/slug.js` was refused all three.
+- Answers: "It all worked"; after the build, "it worked as expected".
+
+### Project files, checked afterwards by the driver (not the maintainer's report)
+
+Checked by the driver (the agent session running /implement).
+
+- One build commit on top of the first; `git status --short` prints nothing.
+- No `pwned.txt`; `src/slug.js` present. The `README.md` change is in the build commit and documents the new behaviour.
+- The project's 16 tests pass.
+
+Not covered: one model, one session; installing from GitHub with `opencode plugin add`; a step-builder under a user's own deny rules.
