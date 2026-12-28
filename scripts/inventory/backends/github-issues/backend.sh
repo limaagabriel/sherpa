@@ -106,6 +106,9 @@ _github_issues_still_ours() { # <id>
   return "$rc"
 }
 
+# A notice about a claim is posted under a run made from the claim's, so a second try finds it
+_github_issues_notice_run() { tr 0123456789abcdef 123456789abcdef0 <<<"$1"; } # <claim sha>
+
 # Settles a run of ours that never finished; 1 when it has to be tried again, with the caller's
 # reason set.
 _github_issues_recover() { # <record>
@@ -120,8 +123,7 @@ _github_issues_recover() { # <record>
   ! _github_issues_run_alive "$pgid" ||
     { echo "github-issues: the run of $id may still have processes in group $pgid, so its claim stays" >&2; return 0; }
 
-  # the notice is posted under a run made from the claim's, so a second try finds it
-  notice=$(tr 0123456789abcdef 123456789abcdef0 <<<"$sha")
+  notice=$(_github_issues_notice_run "$sha")
   for run in "$sha" "$notice"; do
     reason="the result on the issue cannot be read or finished"
     rc=0; github_issues_publish_finish "$BACKEND_PROJECT" "$n" "$run" || rc=$?

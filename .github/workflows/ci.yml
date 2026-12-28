@@ -145,6 +145,9 @@ jobs:
       - name: GitHub loop test
         run: bash scripts/inventory/backends/github-issues/test-loop.sh
 
+      - name: GitHub CLI test
+        run: bash scripts/inventory/backends/github-issues/test-cli.sh
+
       - name: CLI test
         run: bash bin/test-sherpa.sh
 

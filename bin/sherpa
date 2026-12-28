@@ -2,6 +2,8 @@
 # Usage: sherpa init [<project>] [--repository <path>] [--backend <type>] [--backend-repository <url>]
 #        sherpa loop <project> [--once] [--every <seconds>]
 #        sherpa board <project>
+#        sherpa release <project> <issue number>   frees a claimed issue of a GitHub board; use it
+#                                                  only when the other machine is off
 #        sherpa help
 # Input:  the inventory scripts under <root>/scripts, found through the symlinks this file may be
 #   called by (chained, relative, no `readlink -f`). SHERPA_SCRIPTS overrides that scripts dir
@@ -11,8 +13,11 @@
 #   loop  runs inventory/run.sh <project> once per pass, then waits --every seconds (a positive
 #   integer, default 300); --once makes one pass. First it checks the project with build-board.sh
 #   (which also refreshes board.md) and says "sherpa: looping <name> (<project>)" on stderr (name =
-#   the board's "# " heading). board runs inventory/build-board.sh <project> and prints the board.
-# Exit:   init and board: the script's own code. loop: a pass exiting 0 or 1 keeps it going; 2
+#   the board's "# " heading). board runs inventory/build-board.sh <project> and prints the board;
+#   on a GitHub board it runs show-board.sh of that backend, which reads GitHub and writes nothing in
+#   the project folder. release runs release-claim.sh of the same backend.
+# Exit:   init, board and release: the script's own code (board also 1 when a settings.yaml that names
+#   another backend than local cannot be used). loop: a pass exiting 0 or 1 keeps it going; 2
 #   stops with 2; 3 prints "another loop holds <project>" and stops with 3; with --once it exits
 #   with the pass's code. An unknown project stops with 2 before any pass (build-board's message
 #   on stderr). Ctrl-C or a TERM stops the pass (run.sh and its runner) and the wait, then
@@ -28,7 +33,7 @@ done
 root=$(cd -P "$(dirname "$src")/.." && pwd)
 scripts=${SHERPA_SCRIPTS:-$root/scripts}
 
-usage() { sed -n '2,5p' "$src" | sed 's/^# \{0,1\}//; s/^Usage: /usage: /' >&"${1:-2}"; exit "${2:-2}"; }
+usage() { sed -n '2,7p' "$src" | sed 's/^# \{0,1\}//; s/^Usage: /usage: /' >&"${1:-2}"; exit "${2:-2}"; }
 child=
 stop() {  # kill the child's whole process group (each job leads its own under set -m), then reap it
   if [ -n "$child" ]; then
@@ -74,8 +79,21 @@ case $cmd in
   loop) cmd_loop "$@" ;;
   board)
     [ $# -eq 1 ] || usage
+    source "$root/scripts/lib/inventory.sh"
+    conf=$(inventory_dir)/$1/settings.yaml
+    if settings_backend "$conf"; then
+      [ "$BACKEND_TYPE" != github-issues ] ||
+        exec bash "$scripts/inventory/backends/github-issues/show-board.sh" "$1"
+    elif grep -q '^backend:' "$conf" 2>/dev/null && ! grep -q '^ *type: *local' "$conf"; then
+      # it may be a GitHub board, and the copies the loop left are old data
+      echo "sherpa: $BACKEND_ERR" >&2
+      exit 1
+    fi
     board=$(bash "$scripts/inventory/build-board.sh" "$1") || exit $?
     cat "$board" ;;
+  release)
+    [ $# -eq 2 ] || usage
+    exec bash "$scripts/inventory/backends/github-issues/release-claim.sh" "$@" ;;
   help|-h|--help) usage 1 0 ;;
   *) usage ;;
 esac
