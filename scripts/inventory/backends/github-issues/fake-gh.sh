@@ -4,6 +4,7 @@
 #   gh api [--hostname <host>] [--method <method>] [--paginate] [-f <key>=<value>]... <path>
 #     GET user, repos/<o>/<r>, repos/<o>/<r>/collaborators/<user>/permission,
 #     GET and POST repos/<o>/<r>/labels
+#     GET repos/<o>/<r>/issues?state=open&labels=<label>
 #   gh api [--hostname <host>] graphql -f query='query...' -f owner=<o> -f name=<r> -F number=<n>
 #     [-f after=<cursor>]                   one issue with one page of its timeline
 # Input:  state under FAKE_GH_DIR:
@@ -22,6 +23,9 @@
 #   repos/<owner>/<repo>/issues/<n>/page_size   timeline nodes per page (default 100)
 #   repos/<owner>/<repo>/issues/<n>/response.<offset>  printed as the answer for the page that
 #                                           starts after <offset> nodes, instead of the built one
+#   repos/<owner>/<repo>/issues/<n>/labels      the labels it carries now, one per line. The issue is
+#                                           listed while issue.json says OPEN and one matches
+#   repos/<owner>/<repo>/issues/<n>/pull_request  exists: the listed item is a pull request
 #   fail                                    lines "<METHOD> <path glob> [how]": such a call gets
 #                                           HTTP 502; how = silent: exits 1 printing nothing;
 #                                           garbage: exits 0 with cut-off JSON; empty: exits 0
@@ -73,6 +77,8 @@ done
 per_page=30 page_re='[?&]per_page=([0-9]+)'
 [[ $path =~ $page_re ]] && per_page=${BASH_REMATCH[1]}
 [ "$per_page" -le 100 ] || per_page=100
+labels='' labels_re='[?&]labels=([^&]+)'
+[[ $path =~ $labels_re ]] && labels=${BASH_REMATCH[1]}
 path=${path#/}; path=${path%%\?*}
 [ -n "$method" ] || { [ ${#fields[@]} -eq 0 ] && method=GET || method=POST; }
 logged_in "$host" || die "not logged in to $host"
@@ -155,6 +161,18 @@ case "$method $rest" in
         printf '%s' "$sep"; label "$l"; sep=, n=$((n + 1))
       done <"$repo/labels"
     fi
+    printf ']' ;;
+  "GET issues")
+    sep= n=0
+    printf '['
+    for d in "$repo"/issues/*; do
+      grep -qixF -- "$labels" "$d/labels" 2>/dev/null && grep -q '"state":"OPEN"' "$d/issue.json" || continue
+      [ "$paginate" -eq 1 ] || [ "$n" -lt "$per_page" ] || break
+      pr=
+      [ ! -e "$d/pull_request" ] || pr=',"pull_request":{}'
+      printf '%s{"number":%s,"state":"open","labels":[%s]%s}' "$sep" "${d##*/}" "$(label "$labels")" "$pr"
+      sep=, n=$((n + 1))
+    done
     printf ']' ;;
   "POST labels")
     can_push "$login" || http_error 403 "Resource not accessible by integration"

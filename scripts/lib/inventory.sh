@@ -8,7 +8,8 @@
 #   ticket_get <file> <field>  prints a front matter value, empty when absent.
 #   ticket_title <file>     prints the first "# " line outside front matter, else the ID.
 #   running_id <project>       prints the ID in .lock/ticket while .lock/pid is alive, else nothing.
-#   ticket_state <file> <project>  prints backlog|done|running|you|queued|bad:<reason>.
+#   ticket_state <file> <project>  prints backlog|done|running|you|queued|bad:<reason>. running also
+#                           covers an ID listed in <project dir>/claimed (GitHub boards only).
 #   valid_id <ID>           succeeds when the ID is letters, digits, . _ - and starts with a
 #                           letter or digit.
 # Write side (touch only the loop's own front matter fields and marker sections):
@@ -135,6 +136,7 @@ ticket_state() {
   if [ -n "$action" ] && [ "$ok" -eq 0 ]; then echo "bad:unknown actionNeeded '$action'"; return 0; fi
   case "$stage" in backlog | done) echo "$stage"; return 0 ;; esac
   if [ "$id" = "$(running_id "$project")" ]; then echo running
+  elif grep -qxF -- "$id" "$(inventory_dir)/$project/claimed" 2>/dev/null; then echo running
   elif [ -n "$action" ] && [ "$parked" = "$stage" ]; then echo you
   else echo queued; fi
   return 0

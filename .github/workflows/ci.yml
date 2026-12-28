@@ -130,6 +130,9 @@ jobs:
       - name: GitHub trust test
         run: bash scripts/inventory/backends/github-issues/test-trust.sh
 
+      - name: GitHub fetch test
+        run: bash scripts/inventory/backends/github-issues/test-fetch-tickets.sh
+
       - name: CLI test
         run: bash bin/test-sherpa.sh
 
