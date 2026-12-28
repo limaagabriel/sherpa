@@ -64,19 +64,24 @@ _github_issues_publish_comment() { # <i> <k> <text-file> <footer>
 }
 
 _github_issues_publish_footer() { # <done|gate|failed> <action> <stage> <branch>
-  local next= accept="close the issue"
+  local next= accept="close the issue" again='comment and remove the `sherpa:waiting` label'
   if [ "$1" = done ]; then
     printf 'This was the last stage: sherpa closes the issue.\n%s' "$_GITHUB_ISSUES_PUBLISH_CLOSE"
     return 0
   fi
   case $3 in frame) next=shape ;; shape) next=implement ;; implement) next=analyze ;; esac
   [ -z "$next" ] || accept="remove the \`sherpa:$3\` label, then add \`sherpa:$next\`"
+  # after implement or analyze, a rerun of the same stage would not change the code
+  case $3 in implement | analyze) again='comment, then replace the stage label with `sherpa:shape`' ;; esac
   case $2 in
     answers) printf 'Next: answer in a comment, then remove the `sherpa:waiting` label.' ;;
-    fix) printf 'Next: fix the cause, then remove the `sherpa:waiting` label to run this stage again.' ;;
+    fix)
+      printf 'Next: fix the cause, then remove the `sherpa:waiting` label to run this stage again.'
+      [ "$3" != implement ] ||
+        printf ' If part of the work is done, replace the stage label with `sherpa:shape` instead.' ;;
     *)
       [ "$2" != review ] || printf 'The code to review is on branch `%s`.\n' "$4"
-      printf 'Next: to accept, %s. To ask for changes, comment and remove the `sherpa:waiting` label.' "$accept" ;;
+      printf 'Next: to accept, %s. To ask for changes, %s.' "$accept" "$again" ;;
   esac
 }
 

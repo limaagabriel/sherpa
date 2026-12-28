@@ -234,16 +234,27 @@ footer() { # <stage> <kind> <action>: publishes and prints what follows the clos
   comments 10
   sed '1,/^<!-- \/sherpa:result -->$/d' "$tmp/c/1"
 }
-ask='To ask for changes, comment and remove the `sherpa:waiting` label.'
-assert_eq "footer: answers" "$(footer frame gate answers)" 'Next: answer in a comment, then remove the `sherpa:waiting` label.'
-assert_eq "footer: frame" "$(footer frame gate approval)" "$next_frame"
-assert_eq "footer: shape" "$(footer shape gate approval)" \
-  'Next: to accept, remove the `sherpa:shape` label, then add `sherpa:implement`. '"$ask"
-assert_eq "footer: review" "$(footer implement gate review)" 'The code to review is on branch `sherpa-o-r-10`.
-Next: to accept, remove the `sherpa:implement` label, then add `sherpa:analyze`. '"$ask"
-assert_eq "footer: analyze" "$(footer analyze gate decision)" "Next: to accept, close the issue. $ask"
-assert_eq "footer: fix" "$(footer shape failed approval)" \
-  'Next: fix the cause, then remove the `sherpa:waiting` label to run this stage again.'
+again='To ask for changes, comment and remove the `sherpa:waiting` label.'
+replan='To ask for changes, comment, then replace the stage label with `sherpa:shape`.'
+retry='Next: fix the cause, then remove the `sherpa:waiting` label to run this stage again.'
+partly=' If part of the work is done, replace the stage label with `sherpa:shape` instead.'
+for stage in frame shape implement analyze; do
+  # after implement or analyze, a rerun of the same stage would not change the code
+  case $stage in
+    frame) accept='remove the `sherpa:frame` label, then add `sherpa:shape`' ask=$again ;;
+    shape) accept='remove the `sherpa:shape` label, then add `sherpa:implement`' ask=$again ;;
+    implement) accept='remove the `sherpa:implement` label, then add `sherpa:analyze`' ask=$replan ;;
+    analyze) accept='close the issue' ask=$replan ;;
+  esac
+  assert_eq "footer: $stage answers" "$(footer $stage gate answers)" \
+    'Next: answer in a comment, then remove the `sherpa:waiting` label.'
+  for action in approval review decision; do
+    first=; [ $action != review ] || first=$'The code to review is on branch `sherpa-o-r-10`.\n'
+    assert_eq "footer: $stage $action" "$(footer $stage gate $action)" "${first}Next: to accept, $accept. $ask"
+  done
+  want=$retry; [ $stage != implement ] || want+=$partly
+  assert_eq "footer: $stage failed" "$(footer $stage failed approval)" "$want"
+done
 
 # --- a done run ---
 issue 11 sherpa:analyze sherpa:waiting sherpa:running sherpa:custom bug
