@@ -124,6 +124,9 @@ jobs:
       - name: GitHub claim test
         run: bash scripts/inventory/backends/github-issues/test-claim.sh
 
+      - name: GitHub setup test
+        run: bash scripts/inventory/backends/github-issues/test-setup.sh
+
       - name: CLI test
         run: bash bin/test-sherpa.sh
 
