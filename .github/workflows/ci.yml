@@ -121,6 +121,9 @@ jobs:
       - name: Inventory run test
         run: bash scripts/inventory/test-run.sh
 
+      - name: Inventory backend test
+        run: bash scripts/inventory/test-backend.sh
+
       - name: GitHub claim test
         run: bash scripts/inventory/backends/github-issues/test-claim.sh
 
