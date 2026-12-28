@@ -20,6 +20,8 @@
 #                           at the end after a blank line. A missing final newline gets added.
 #   ticket_section_del <file> <name>  removes heading, markers and content, plus one blank line.
 #   ticket_find <project> <ID>  prints the path of <ID>.md in any STAGES folder; 1 when none.
+#   ticket_escape <file>    prints it with the lines that would break a ticket ("## Answers",
+#                           sherpa markers) behind a backslash.
 #   ticket_apply_result <project> <ID> <stage> <done|gate|failed> <action> <content-file>  writes one
 #                           run's output into the ticket where it is NOW (re-located with
 #                           ticket_find): the stage's section (last-run when failed), parked: <folder
@@ -244,14 +246,17 @@ ticket_find() {
   return 1
 }
 
+ticket_escape() {
+  sed -e 's/^## Answers$/\\## Answers/' -e 's/^<!-- \(\/\{0,1\}\)sherpa:/<!-- \\\1sherpa:/' "$1"
+}
+
 ticket_apply_result() {
   local project=$1 id=$2 stage=$3 kind=$4 action=$5 cf=$6 f cur sec=$3 dest
   f=$(ticket_find "$project" "$id") || { echo "ticket is gone: $id"; return 1; }
   cur=$(basename "$(dirname "$f")"); dest=$(inventory_dir)/$project/done/$id.md
   [ "$kind" = failed ] && { sec=last-run; action=fix; }
   [ "$kind" = done ] && { [ "$stage" != analyze ] || [ "$cur" != analyze ]; } && kind=gate
-  sed -e 's/^## Answers$/\\## Answers/' -e 's/^<!-- \(\/\{0,1\}\)sherpa:/<!-- \\\1sherpa:/' "$cf" >"$cf.safe" ||
-    { echo "cannot read the output"; return 1; }
+  ticket_escape "$cf" >"$cf.safe" || { echo "cannot read the output"; return 1; }
   ticket_section_put "$f" "$sec" "$cf.safe" ||
     { echo "cannot write section $sec (broken markers or YAML?)"; return 1; }
   [ "$kind" = failed ] || ticket_section_del "$f" last-run || { echo "cannot remove last-run"; return 1; }

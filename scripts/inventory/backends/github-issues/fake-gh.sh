@@ -4,20 +4,31 @@
 #   gh api [--hostname <host>] [--method <method>] [--paginate] [-f <key>=<value>]... <path>
 #     GET user, repos/<o>/<r>, repos/<o>/<r>/collaborators/<user>/permission,
 #     GET and POST repos/<o>/<r>/labels
+#   gh api [--hostname <host>] graphql -f query='query...' -f owner=<o> -f name=<r> -F number=<n>
+#     [-f after=<cursor>]                   one issue with one page of its timeline
 # Input:  state under FAKE_GH_DIR:
 #   hosts                                   the hosts gh is logged in to, one per line
 #   login                                   the logged-in account
 #   repos/<owner>/<repo>/                   the repository exists when the folder does
 #   repos/<owner>/<repo>/has_issues         true|false (no file = true)
-#   repos/<owner>/<repo>/permission/<user>  admin|write|read|none (no file = read)
+#   repos/<owner>/<repo>/permission/<user>  admin|write|read|none (no file = read), or missing: 404,
+#                                           not an account. A bot's <user> ends in [bot].
 #   repos/<owner>/<repo>/permission_readable  exists: accounts without write access get a permission
 #                                           answer too, not a 403
 #   repos/<owner>/<repo>/labels             one label name per line
-#   fail                                    lines "<METHOD> <path glob> [silent]": such a call gets
-#                                           HTTP 502, or with silent exits 1 printing nothing
+#   repos/<owner>/<repo>/issues/<n>/issue.json  the issue's GraphQL fields except timelineItems,
+#                                           one JSON object
+#   repos/<owner>/<repo>/issues/<n>/timeline    one GraphQL timeline node per line, oldest first
+#   repos/<owner>/<repo>/issues/<n>/page_size   timeline nodes per page (default 100)
+#   repos/<owner>/<repo>/issues/<n>/response.<offset>  printed as the answer for the page that
+#                                           starts after <offset> nodes, instead of the built one
+#   fail                                    lines "<METHOD> <path glob> [how]": such a call gets
+#                                           HTTP 502; how = silent: exits 1 printing nothing;
+#                                           garbage: exits 0 with cut-off JSON; empty: exits 0
+#                                           printing nothing
 # Output: response JSON on stdout, shaped like GitHub's; a list without --paginate is one page of
-#   per_page items (30 by default, at most 100). Every call that is not a GET is appended to
-#   FAKE_GH_DIR/writes.log as "<METHOD> <path> <key>=<value> ..." before it can fail.
+#   per_page items (30 by default, at most 100). Every call that is not a GET or a GraphQL query is
+#   appended to FAKE_GH_DIR/writes.log as "<METHOD> <path> <key>=<value> ..." before it can fail.
 # Exit:   0; 1 for an error response (body on stdout, "gh: <message> (HTTP <status>)" on stderr, as
 #   gh does), a host that is not logged in, or a call this fake does not know.
 set -euo pipefail
@@ -65,12 +76,22 @@ per_page=30 page_re='[?&]per_page=([0-9]+)'
 path=${path#/}; path=${path%%\?*}
 [ -n "$method" ] || { [ ${#fields[@]} -eq 0 ] && method=GET || method=POST; }
 logged_in "$host" || die "not logged in to $host"
-[ "$method" = GET ] || printf '%s\n' "$method $path ${fields[*]}" >>"$state/writes.log"
+field() { # <key>: the value of -f/-F <key>=, empty when absent
+  local f
+  for f in "${fields[@]}"; do [[ $f != "$1="* ]] || { printf '%s' "${f#*=}"; return 0; }; done
+}
+query=0
+[[ $path != graphql ]] || [[ $(field query) != query[\(\{\ ]* ]] || query=1
+[ "$method" = GET ] || [ "$query" -eq 1 ] || printf '%s\n' "$method $path ${fields[*]}" >>"$state/writes.log"
 if [ -f "$state/fail" ]; then
   while read -r m glob how; do
     # shellcheck disable=SC2053  # the glob is meant to match as a pattern
     [[ $method == "$m" && $path == $glob ]] || continue
-    [ "$how" != silent ] || exit 1
+    case $how in
+      silent) exit 1 ;;
+      garbage) printf '{"data":{"repository":{"issue":{"number":1,'; exit 0 ;;
+      empty) exit 0 ;;
+    esac
     http_error 502 "Server Error"
   done <"$state/fail"
 fi
@@ -78,6 +99,28 @@ fi
 login=$(cat "$state/login")
 if [ "$method $path" = "GET user" ]; then
   printf '{"login":%s,"id":1,"type":"User"}' "$(json "$login")"
+  exit 0
+fi
+
+if [ "$path" = graphql ]; then
+  [ "$query" -eq 1 ] || die "unsupported: graphql mutation"
+  repo=$state/repos/$(field owner)/$(field name) n=$(field number) after=$(field after)
+  offset=${after#c}; offset=${offset:-0}
+  issue=$repo/issues/$n
+  if [ ! -d "$issue" ]; then
+    printf '{"data":{"repository":{"issue":null}},"errors":[{"type":"NOT_FOUND","message":"Could not resolve to an Issue with the number of %s."}]}' "$n"
+    echo "gh: Could not resolve to an Issue with the number of $n." >&2
+    exit 1
+  fi
+  [ ! -f "$issue/response.$offset" ] || { cat "$issue/response.$offset"; exit 0; }
+  size=$(cat "$issue/page_size" 2>/dev/null || echo 100)
+  total=$(wc -l <"$issue/timeline")
+  more=false; [ "$total" -le $((offset + size)) ] || more=true
+  head=$(cat "$issue/issue.json")
+  printf '{"data":{"repository":{"issue":%s,"timelineItems":{"pageInfo":{"hasNextPage":%s,"endCursor":"c%s"},"nodes":[' \
+    "${head%\}}" "$more" "$((offset + size))"
+  sed -n "$((offset + 1)),$((offset + size))p" "$issue/timeline" | paste -sd, - | tr -d '\n'
+  printf ']}}}}}'
   exit 0
 fi
 
@@ -99,7 +142,9 @@ case "$method $rest" in
     can_push "$login" || [ -f "$repo/permission_readable" ] ||
       http_error 403 "Must have push access to view collaborator permission."
     user=${rest#collaborators/}; user=${user%/permission}
+    user=${user//%5B/[}; user=${user//%5D/]}
     p=$(permission "$user")
+    [ "$p" != missing ] || http_error 404 "$user is not a user"
     printf '{"permission":"%s","role_name":"%s","user":{"login":%s,"type":"User"}}' "$p" "$p" "$(json "$user")" ;;
   "GET labels")
     sep= n=0
