@@ -2,9 +2,13 @@
 # Usage: symlink as `gh`, first on PATH, with FAKE_GH_DIR set. Answers only what the tests need:
 #   gh auth status --hostname <host>
 #   gh api [--hostname <host>] [--method <method>] [--paginate] [-f <key>=<value>]... <path>
+#     [-F <key>=@<file>]                    the value is the file's content
 #     GET user, repos/<o>/<r>, repos/<o>/<r>/collaborators/<user>/permission,
 #     GET and POST repos/<o>/<r>/labels
 #     GET repos/<o>/<r>/issues?state=open&labels=<label>
+#     POST repos/<o>/<r>/issues/<n>/comments, body=; POST .../issues/<n>/labels, labels[]=;
+#     DELETE .../issues/<n>/labels/<label>; PATCH .../issues/<n>, state=closed. They change the
+#     issue's files below: a new label or a removed one appends its timeline event by `login`.
 #   gh api [--hostname <host>] graphql -f query='query...' -f owner=<o> -f name=<r> -F number=<n>
 #     [-f after=<cursor>]                   one issue with one page of its timeline
 # Input:  state under FAKE_GH_DIR:
@@ -30,6 +34,7 @@
 #                                           HTTP 502; how = silent: exits 1 printing nothing;
 #                                           garbage: exits 0 with cut-off JSON; empty: exits 0
 #                                           printing nothing
+#   writes_left                             how many more writes succeed; the rest get HTTP 502
 # Output: response JSON on stdout, shaped like GitHub's; a list without --paginate is one page of
 #   per_page items (30 by default, at most 100). Every call that is not a GET or a GraphQL query is
 #   appended to FAKE_GH_DIR/writes.log as "<METHOD> <path> <key>=<value> ..." before it can fail.
@@ -69,7 +74,13 @@ while [ $# -gt 0 ]; do
     --hostname) host=$2; shift 2 ;;
     --method | -X) method=$2; shift 2 ;;
     --paginate) paginate=1; shift ;;
-    -f | -F | --raw-field | --field) fields+=("$2"); shift 2 ;;
+    -f | --raw-field) fields+=("$2"); shift 2 ;;
+    -F | --field)
+      if [[ $2 == *=@* ]]; then
+        content=$(cat "${2#*=@}" && printf x) || die "cannot read ${2#*=@}"
+        fields+=("${2%%=@*}=${content%x}")
+      else fields+=("$2"); fi
+      shift 2 ;;
     -*) die "unsupported flag: $1" ;;
     *) [ -z "$path" ] || die "two paths: $path $1"; path=$1; shift ;;
   esac
@@ -88,7 +99,14 @@ field() { # <key>: the value of -f/-F <key>=, empty when absent
 }
 query=0
 [[ $path != graphql ]] || [[ $(field query) != query[\(\{\ ]* ]] || query=1
-[ "$method" = GET ] || [ "$query" -eq 1 ] || printf '%s\n' "$method $path ${fields[*]}" >>"$state/writes.log"
+if [ "$method" != GET ] && [ "$query" -ne 1 ]; then
+  printf '%s\n' "$method $path ${fields[*]}" >>"$state/writes.log"
+  if [ -f "$state/writes_left" ]; then
+    left=$(cat "$state/writes_left")
+    [ "$left" -gt 0 ] || http_error 502 "Server Error"
+    echo $((left - 1)) >"$state/writes_left"
+  fi
+fi
 if [ -f "$state/fail" ]; then
   while read -r m glob how; do
     # shellcheck disable=SC2053  # the glob is meant to match as a pattern
@@ -135,7 +153,42 @@ owner=${BASH_REMATCH[1]} name=${BASH_REMATCH[2]} rest=${BASH_REMATCH[4]}
 repo=$state/repos/$owner/$name
 [ -d "$repo" ] || http_error 404 "Not Found"
 
+event() { # <type> <more JSON fields>: appended to the timeline of $issue
+  printf '{"__typename":"%s","createdAt":"%s",%s}\n' "$1" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$2" >>"$issue/timeline"
+}
+actor() { printf '{"__typename":"User","login":%s}' "$(json "$login")"; }
+if [[ $rest =~ ^issues/([0-9]+)(/|$) ]]; then
+  issue=$repo/issues/${BASH_REMATCH[1]}
+  [ -d "$issue" ] || http_error 404 "Not Found"
+fi
+
 case "$method $rest" in
+  "POST issues/"*/comments)
+    body=$(V=$(field body; printf x) yq -n -o=json -I=0 'strenv(V) | sub("x$"; "")')
+    event IssueComment "\"lastEditedAt\":null,\"includesCreatedEdit\":false,\"editor\":null,\"author\":$(actor),\"body\":$body"
+    printf '{"id":1}' ;;
+  "POST issues/"*/labels)
+    for f in "${fields[@]}"; do
+      [[ $f == 'labels[]='* ]] || http_error 422 "Validation Failed"
+      new=${f#*=}
+      # a label the issue has already makes no event
+      ! grep -qixF -- "$new" "$issue/labels" 2>/dev/null || continue
+      printf '%s\n' "$new" >>"$issue/labels"
+      event LabeledEvent "\"actor\":$(actor),\"label\":{\"name\":$(json "$new")}"
+    done
+    printf '[]' ;;
+  "DELETE issues/"*/labels/*)
+    old=${rest##*/}
+    grep -qixF -- "$old" "$issue/labels" 2>/dev/null || http_error 404 "Label does not exist"
+    grep -vixF -- "$old" "$issue/labels" >"$issue/labels.new" || true
+    mv "$issue/labels.new" "$issue/labels"
+    event UnlabeledEvent "\"actor\":$(actor),\"label\":{\"name\":$(json "$old")}"
+    printf '[]' ;;
+  "PATCH issues/"*)
+    [ "$(field state)" = closed ] || http_error 422 "Validation Failed"
+    sed 's/"state":"OPEN"/"state":"CLOSED"/' "$issue/issue.json" >"$issue/issue.new"
+    mv "$issue/issue.new" "$issue/issue.json"
+    printf '{"state":"closed"}' ;;
   "GET ")
     admin=false push=false
     [ "$(permission "$login")" != admin ] || admin=true

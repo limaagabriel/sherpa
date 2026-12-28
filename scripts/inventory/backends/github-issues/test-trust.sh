@@ -200,6 +200,10 @@ issue mallory "T" "b"; label helper 1 sherpa:frame; not_a_ticket "the user besid
 echo write >"$gh_repo/permission/octo"
 issue mallory "T" "b"; label 'octo[bot]' 1 sherpa:frame; not_a_ticket "the bot beside a writer user"
 
+# a writer's reopening takes a place in the order, comparable with comments
+ticket; comment alice 2 "c"; event "$(printf '{"__typename":"ReopenedEvent","createdAt":"%s","actor":%s}' "$(at 3)" "$(actor alice)")"
+comment alice 4 "d"; readable "reopen"; assert_eq "reopened-seq" "$(state_of reopened-seq)" 000003
+
 # comments are oldest first, comparable with waiting-seq, and CRLF becomes LF
 ticket; comment alice 2 $'## Answers\r\n<!-- sherpa:frame -->\r\nline'; label alice 3 sherpa:waiting; comment adam 4 "later"; readable "order"
 assert_eq "order" "$out" $'number 1\nstate open\nstage frame\nwaiting yes\nstage-seq 000001\nwaiting-seq 000003\ntitle: Add dark mode\nbody:\nPlease add it.\n\n== 000002 alice 2026-01-01T10:02:00Z\n## Answers\n<!-- sherpa:frame -->\nline\n== 000004 adam 2026-01-01T10:04:00Z\nlater'

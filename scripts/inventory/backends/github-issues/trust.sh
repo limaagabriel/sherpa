@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Usage: source scripts/inventory/backends/github-issues/trust.sh
 #   github_issues_issue_read <repository-url> <n> <json-file>
-#   github_issues_replay <repository-url> <json-file> <cache-dir> <out-dir>
+#   github_issues_replay <repository-url> <json-file> <cache-dir> <out-dir> [all]
 # Decides what counts on an issue: anyone can comment and Triage users can label, but only a writer
 # (an account with write or admin permission, as of today) moves a ticket or vouches for text.
 # Input:  <repository-url> as settings_backend gives it. read fetches one issue with every page of
@@ -12,15 +12,18 @@
 #   state            one "<key> <value>" per line: `state` open|closed, one `stage`
 #                    frame|shape|implement|analyze per set stage label (no line = not a ticket),
 #                    `waiting` yes|no, `stage-seq` (the last time a stage label was added) and, when
-#                    waiting, `waiting-seq` (the time waiting was set)
+#                    waiting, `waiting-seq` (the time waiting was set). `was-waiting-seq` is that
+#                    time when waiting has been cleared since. `reopened-seq` (the last time the
+#                    issue was reopened), when it ever was.
 #   title            one line. body: the text. Both only for a ticket.
 #   comments/<seq>   the text of one comment that counts; comments/<seq>.by holds "<login> <date>".
-#                    Glob order is oldest first. Only for a ticket.
-#   <seq> is six digits and counts only what counts (writer label changes, counted comments), so
-#   comments/<seq>, stage-seq and waiting-seq can be compared to tell which came first.
+#                    Glob order is oldest first. Only for a ticket, unless `all` is given.
+#   <seq> is six digits and counts only what counts (writer label changes and reopenings, counted
+#   comments), so
+#   comments/<seq> and the *-seq values can be compared to tell which came first.
 #   All text has LF line ends plus one added final newline and is NOT escaped: pass it through
 #   ticket_escape before it goes into a ticket file.
-# Rules:  only writers' label events count; adding a stage label clears waiting. Title and body are
+# Rules:  only writers' label and reopen events count; adding a stage label clears waiting. Title and body are
 #   the newest version that a writer wrote, or that was current when a writer last added a stage
 #   label (a change in the same second does not count as current). A comment counts only when its
 #   author and its last editor are writers. A writer's stage label approves the raw text: it is used
@@ -34,12 +37,13 @@ _GITHUB_ISSUES_TRUST_QUERY='query($owner:String!,$name:String!,$number:Int!,$aft
  repository(owner:$owner,name:$name){issue(number:$number){
   number state title body createdAt lastEditedAt author{__typename login}
   userContentEdits(first:100){totalCount nodes{editedAt deletedAt diff editor{__typename login}}}
-  timelineItems(first:100,after:$after,itemTypes:[LABELED_EVENT,UNLABELED_EVENT,RENAMED_TITLE_EVENT,ISSUE_COMMENT]){
+  timelineItems(first:100,after:$after,itemTypes:[LABELED_EVENT,UNLABELED_EVENT,RENAMED_TITLE_EVENT,REOPENED_EVENT,ISSUE_COMMENT]){
    pageInfo{hasNextPage endCursor}
    nodes{__typename
     ...on LabeledEvent{createdAt actor{__typename login} label{name}}
     ...on UnlabeledEvent{createdAt actor{__typename login} label{name}}
     ...on RenamedTitleEvent{createdAt actor{__typename login} previousTitle currentTitle}
+    ...on ReopenedEvent{createdAt actor{__typename login}}
     ...on IssueComment{createdAt lastEditedAt includesCreatedEdit author{__typename login} editor{__typename login} body}}}}}}'
 
 _github_issues_trust_fail() { echo "github-issues: issue unreadable: $*" >&2; return 1; }
@@ -131,7 +135,7 @@ github_issues_replay() {
   local tmp rc=0
   mkdir "$4" 2>/dev/null || { _github_issues_trust_fail "cannot create $4"; return 1; }
   tmp=$(mktemp -d) || { rmdir "$4"; return 1; }
-  _github_issues_trust_replay "$1" "$2" "$3" "$4" "$tmp" || rc=1
+  _github_issues_trust_replay "$1" "$2" "$3" "$4" "$tmp" "${5:-}" || rc=1
   rm -rf "$tmp"
   [ "$rc" -eq 0 ] || rm -rf "$4"
   return "$rc"
@@ -139,8 +143,8 @@ github_issues_replay() {
 
 _github_issues_trust_is_time() { [[ $1 =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]]; }
 
-_github_issues_trust_replay() { # <repository-url> <json-file> <cache-dir> <out-dir> <temp-dir>
-  local url=$1 json=$2 cache=$3 out=$4 tmp=$5
+_github_issues_trust_replay() { # <repository-url> <json-file> <cache-dir> <out-dir> <temp-dir> <all|"">
+  local url=$1 json=$2 cache=$3 out=$4 tmp=$5 all=$6
   local head number state created edited atype alogin total etag ttag
   head=$(yq -p=json -oy '[
       ((.issue.number // "-") | tostring | sub("[^0-9]"; "?")),
@@ -172,7 +176,7 @@ _github_issues_trust_replay() { # <repository-url> <json-file> <cache-dir> <out-
   # walk the timeline in its own order: events inside one second must not be re-sorted
   local i=-1 seq=0 kind at who login label cedited etype elogin cinc rc stage
   local -A on=()
-  local waiting=no waiting_seq= stage_seq= vouch= renames=() rat=() rtype=() rlogin=() comments=() cseq=()
+  local waiting=no waiting_seq= stage_seq= reopened_seq= vouch= renames=() rat=() rtype=() rlogin=() comments=() cseq=()
   while IFS='|' read -r -u 3 kind at who login label cedited etype elogin cinc; do
     [ -n "$kind" ] || continue
     i=$((i + 1))
@@ -190,6 +194,11 @@ _github_issues_trust_replay() { # <repository-url> <json-file> <cache-dir> <out-
           _github_issues_trust_is_time "$at" || { _github_issues_trust_fail "#$number has a bad date"; return 1; }
           on[$stage]=1; waiting=no vouch=$at stage_seq=$seq
         fi ;;
+      ReopenedEvent)
+        rc=0; _github_issues_trust_writer "$url" "$cache" "$who" "$login" || rc=$?
+        [ "$rc" -ne 1 ] || continue
+        [ "$rc" -eq 0 ] || return 1
+        seq=$((seq + 1)); reopened_seq=$seq ;;
       RenamedTitleEvent)
         _github_issues_trust_is_time "$at" || { _github_issues_trust_fail "#$number has a bad date"; return 1; }
         renames+=("$i"); rat+=("$at"); rtype+=("$who"); rlogin+=("$login") ;;
@@ -217,8 +226,20 @@ _github_issues_trust_replay() { # <repository-url> <json-file> <cache-dir> <out-
     for stage in frame shape implement analyze; do [ -z "${on[$stage]:-}" ] || echo "stage $stage"; done
     echo "waiting $waiting"
     [ -z "$staged" ] || printf 'stage-seq %06d\n' "$stage_seq"
-    [ "$waiting" = no ] || printf 'waiting-seq %06d\n' "$waiting_seq"
+    if [ "$waiting" = yes ]; then printf 'waiting-seq %06d\n' "$waiting_seq"
+    elif [ -n "$waiting_seq" ]; then printf 'was-waiting-seq %06d\n' "$waiting_seq"; fi
+    [ -z "$reopened_seq" ] || printf 'reopened-seq %06d\n' "$reopened_seq"
   } >"$out/state" || return 1
+  [ -n "$staged" ] || [ "$all" = all ] || return 0
+
+  mkdir "$out/comments" || return 1
+  local k c file
+  for ((k = 0; k < ${#comments[@]}; k++)); do
+    read -r c login at <<<"${comments[k]}"
+    printf -v file '%s/comments/%06d' "$out" "${cseq[k]}"
+    _github_issues_trust_text "$json" ".timeline[$c].body" "$file" || return 1
+    printf '%s %s\n' "$login" "$at" >"$file.by" || return 1
+  done
   [ -n "$staged" ] || return 0
 
   # title: version k is what rename k set; version 0 is the author's original
@@ -290,13 +311,4 @@ _github_issues_trust_replay() { # <repository-url> <json-file> <cache-dir> <out-
   fi
   [ -n "$pick" ] || { _github_issues_trust_fail "#$number: no version of the body is vouched for"; return 1; }
   _github_issues_trust_text "$json" "$pick" "$out/body" || return 1
-
-  mkdir "$out/comments" || return 1
-  local c file
-  for ((k = 0; k < ${#comments[@]}; k++)); do
-    read -r c login at <<<"${comments[k]}"
-    printf -v file '%s/comments/%06d' "$out" "${cseq[k]}"
-    _github_issues_trust_text "$json" ".timeline[$c].body" "$file" || return 1
-    printf '%s %s\n' "$login" "$at" >"$file.by" || return 1
-  done
 }

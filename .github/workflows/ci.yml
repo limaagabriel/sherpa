@@ -133,6 +133,9 @@ jobs:
       - name: GitHub fetch test
         run: bash scripts/inventory/backends/github-issues/test-fetch-tickets.sh
 
+      - name: GitHub publish test
+        run: bash scripts/inventory/backends/github-issues/test-publish-results.sh
+
       - name: CLI test
         run: bash bin/test-sherpa.sh
 

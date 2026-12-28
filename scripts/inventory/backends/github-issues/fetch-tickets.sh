@@ -23,7 +23,7 @@
 #   ## <Heading> (part <i> of <k>)
 #   <text of this part><LF>
 #   <!-- /sherpa:result -->
-#   <anything, never read; no line of it may be exactly the closing marker>
+#   <anything, never read here; no line of it may be exactly the closing marker>
 #   <marker> is frame|plan|implementation|analysis, or last-run for a failed run; <Heading> is
 #   section_of's for it. <action> is one of ACTION_VALUES. code=- means no commit. <k> is at most
 #   999. The text is everything after the heading line up to the LF before the LAST closing marker
@@ -78,6 +78,37 @@ _github_issues_fetch_part() { # <comment-file> <out-file>: the text of one resul
   size=$(wc -c <"$2.lines") && head -c "$((size - 1))" "$2.lines" >"$2" # drop the writer's LF
 }
 
+# Sorts the counting comments of <replay-out-dir> into result parts and answers. A run is
+# "<section> <claim sha>". Fills the caller's runs and answers arrays and, keyed by run, its last,
+# total, action, code and broken maps; part is keyed "<run> <i>" and names <comment-file>.text.
+_github_issues_fetch_results() { # <replay-out-dir>
+  local re='^<!-- sherpa:result stage=(frame|plan|implementation|analysis|last-run) run=([0-9a-f]{40})'
+  re+=' part=([1-9][0-9]{0,2})/([1-9][0-9]{0,2}) action=(answers|approval|review|decision|fix)'
+  re+=' code=([0-9a-f]{40}([0-9a-f]{24})?|-) -->$'
+  local file line s run i k seq sec
+  for file in "$1/comments/"*[0-9]; do
+    [ -f "$file" ] || continue
+    line=; IFS= read -r line <"$file" || true
+    [[ $line =~ $re ]] || { answers+=("$file"); continue; }
+    s=${BASH_REMATCH[1]} run="${BASH_REMATCH[1]} ${BASH_REMATCH[2]}" i=${BASH_REMATCH[3]} k=${BASH_REMATCH[4]}
+    [ -n "${last[$run]:-}" ] || runs+=("$run")
+    action[$run]=${BASH_REMATCH[5]} code[$run]=${BASH_REMATCH[6]}
+    seq=${file##*/}; last[$run]=$((10#$seq))
+    [ "${total[$run]:-$k}" = "$k" ] && [ "$i" -le "$k" ] || broken[$run]=1
+    total[$run]=$k
+    sec=$(section_of "$s")
+    [ "$(sed -n 2p "$file")" = "${sec#*|} (part $i of $k)" ] &&
+      _github_issues_fetch_part "$file" "$file.text" && part[$run $i]=$file.text
+  done
+  return 0
+}
+
+_github_issues_fetch_whole() { # <run>: 0 when the run has every part; reads the maps above
+  local i
+  [ -z "${broken[$1]:-}" ] || return 1
+  for ((i = 1; i <= ${total[$1]}; i++)); do [ -n "${part[$1 $i]:-}" ] || return 1; done
+}
+
 # Prints the copy of one issue after its front matter. Reads the caller's out, sections, complete,
 # total, part and top.
 _github_issues_fetch_text() {
@@ -122,37 +153,19 @@ _github_issues_fetch_build() { # <repository-url> <n> <work-dir> <id>
   done <"$out/state"
   [ "$state" = open ] && [ ${#stages[@]} -gt 0 ] || return 0
 
-  local re='^<!-- sherpa:result stage=(frame|plan|implementation|analysis|last-run) run=([0-9a-f]{40})'
-  re+=' part=([1-9][0-9]{0,2})/([1-9][0-9]{0,2}) action=(answers|approval|review|decision|fix)'
-  re+=' code=([0-9a-f]{40}([0-9a-f]{24})?|-) -->$'
   local file line s run i k seq sec runs=() answers=()
   # a run is "<section> <claim sha>"
   local -A last=() total=() action=() code=() part=() broken=()
-  for file in "$out/comments/"*[0-9]; do
-    [ -f "$file" ] || continue
-    line=; IFS= read -r line <"$file" || true
-    [[ $line =~ $re ]] || { answers+=("$file"); continue; }
-    s=${BASH_REMATCH[1]} run="${BASH_REMATCH[1]} ${BASH_REMATCH[2]}" i=${BASH_REMATCH[3]} k=${BASH_REMATCH[4]}
-    [ -n "${last[$run]:-}" ] || runs+=("$run")
-    action[$run]=${BASH_REMATCH[5]} code[$run]=${BASH_REMATCH[6]}
-    seq=${file##*/}; last[$run]=$((10#$seq))
-    [ "${total[$run]:-$k}" = "$k" ] && [ "$i" -le "$k" ] || broken[$run]=1
-    total[$run]=$k
-    sec=$(section_of "$s")
-    [ "$(sed -n 2p "$file")" = "${sec#*|} (part $i of $k)" ] &&
-      _github_issues_fetch_part "$file" "$file.text" && part[$run $i]=$file.text
-  done
+  _github_issues_fetch_results "$out"
 
   # per section: the newest run, and the newest one with every part
   local -A newest=() complete=()
-  local sha= sha_seq=0 top= top_seq=0 whole
+  local sha= sha_seq=0 top= top_seq=0
   for run in ${runs[@]+"${runs[@]}"}; do
-    s=${run% *} seq=${last[$run]} whole=0
-    [ -n "${broken[$run]:-}" ] || whole=1
-    for ((i = 1; i <= ${total[$run]}; i++)); do [ -n "${part[$run $i]:-}" ] || whole=0; done
+    s=${run% *} seq=${last[$run]}
     k=${newest[$s]:-}
     if [ -z "$k" ] || [ "${last[$k]}" -lt "$seq" ]; then newest[$s]=$run; fi
-    [ "$whole" -eq 1 ] || continue
+    _github_issues_fetch_whole "$run" || continue
     k=${complete[$s]:-}
     if [ -z "$k" ] || [ "${last[$k]}" -lt "$seq" ]; then complete[$s]=$run; fi
     if [ "$seq" -gt "$top_seq" ]; then top=$run top_seq=$seq; fi
