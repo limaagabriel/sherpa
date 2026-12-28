@@ -8,7 +8,8 @@
 #   ticket_get <file> <field>  prints a front matter value, empty when absent.
 #   ticket_title <file>     prints the first "# " line outside front matter, else the ID.
 #   running_id <project>       prints the ID in .lock/ticket while .lock/pid is alive, else nothing.
-#   ticket_state <file> <project>  prints backlog|done|running|you|queued|bad:<reason>.
+#   ticket_state <file> <project>  prints backlog|done|running|you|queued|bad:<reason>. running also
+#                           covers an ID listed in <project dir>/claimed (GitHub boards only).
 #   valid_id <ID>           succeeds when the ID is letters, digits, . _ - and starts with a
 #                           letter or digit.
 # Write side (touch only the loop's own front matter fields and marker sections):
@@ -20,6 +21,8 @@
 #                           at the end after a blank line. A missing final newline gets added.
 #   ticket_section_del <file> <name>  removes heading, markers and content, plus one blank line.
 #   ticket_find <project> <ID>  prints the path of <ID>.md in any STAGES folder; 1 when none.
+#   ticket_escape <file>    prints it with the lines that would break a ticket ("## Answers",
+#                           sherpa markers) behind a backslash.
 #   ticket_apply_result <project> <ID> <stage> <done|gate|failed> <action> <content-file>  writes one
 #                           run's output into the ticket where it is NOW (re-located with
 #                           ticket_find): the stage's section (last-run when failed), parked: <folder
@@ -57,6 +60,13 @@
 #                           (rename aside, then mkdir); 1 when a live pass holds it or the race is lost.
 #   project_title <project>  prints settings.yaml `name` (the display label) when it is a one-line,
 #                           non-empty string, else the project ID; a missing or invalid file gives the ID.
+#   settings_repository_url <url>  sets BACKEND_REPOSITORY to the https URL of a repository, without
+#                           a trailing "/" or ".git"; 1 with the reason in BACKEND_ERR, which never
+#                           holds the URL. A URL with a login or token (user:token@host) is refused.
+#   settings_backend <settings-file>  sets BACKEND_TYPE (local|github-issues) from `backend.type` and
+#                           BACKEND_REPOSITORY from `backend.repository` (github-issues only, else
+#                           empty). No file or no `backend` key means local. 1 with both empty and the
+#                           reason in BACKEND_ERR for invalid settings. Call it without a subshell.
 #   BASE_TOOLS              the default --allowedTools list (comma separated).
 #   settings_tools <settings-file>  sets the array TOOLS from the `tools` list (empty when absent);
 #                           1 and an empty TOOLS when `tools` is not a list or an entry is not a
@@ -126,6 +136,7 @@ ticket_state() {
   if [ -n "$action" ] && [ "$ok" -eq 0 ]; then echo "bad:unknown actionNeeded '$action'"; return 0; fi
   case "$stage" in backlog | done) echo "$stage"; return 0 ;; esac
   if [ "$id" = "$(running_id "$project")" ]; then echo running
+  elif grep -qxF -- "$id" "$(inventory_dir)/$project/claimed" 2>/dev/null; then echo running
   elif [ -n "$action" ] && [ "$parked" = "$stage" ]; then echo you
   else echo queued; fi
   return 0
@@ -237,14 +248,17 @@ ticket_find() {
   return 1
 }
 
+ticket_escape() {
+  sed -e 's/^## Answers$/\\## Answers/' -e 's/^<!-- \(\/\{0,1\}\)sherpa:/<!-- \\\1sherpa:/' "$1"
+}
+
 ticket_apply_result() {
   local project=$1 id=$2 stage=$3 kind=$4 action=$5 cf=$6 f cur sec=$3 dest
   f=$(ticket_find "$project" "$id") || { echo "ticket is gone: $id"; return 1; }
   cur=$(basename "$(dirname "$f")"); dest=$(inventory_dir)/$project/done/$id.md
   [ "$kind" = failed ] && { sec=last-run; action=fix; }
   [ "$kind" = done ] && { [ "$stage" != analyze ] || [ "$cur" != analyze ]; } && kind=gate
-  sed -e 's/^## Answers$/\\## Answers/' -e 's/^<!-- \(\/\{0,1\}\)sherpa:/<!-- \\\1sherpa:/' "$cf" >"$cf.safe" ||
-    { echo "cannot read the output"; return 1; }
+  ticket_escape "$cf" >"$cf.safe" || { echo "cannot read the output"; return 1; }
   ticket_section_put "$f" "$sec" "$cf.safe" ||
     { echo "cannot write section $sec (broken markers or YAML?)"; return 1; }
   [ "$kind" = failed ] || ticket_section_del "$f" last-run || { echo "cannot remove last-run"; return 1; }
@@ -326,6 +340,51 @@ settings_tools() {
   yq -e '(.tools // []) | ((type == "!!seq") and (([.[] | select((type != "!!str") or (length == 0) or test("\n"))] | length) == 0))' \
     "$1" >/dev/null 2>&1 || return 1
   local t; while IFS= read -r t; do TOOLS+=("$t"); done < <(yq '.tools // [] | .[]' "$1")
+}
+
+settings_repository_url() {
+  local u=$1 slug
+  BACKEND_REPOSITORY= BACKEND_ERR=
+  # the URL is never put in a reason: it may hold a token
+  case "$u" in *@*) BACKEND_ERR="the URL must not carry a login or token (user:token@host)"; return 1 ;; esac
+  u=${u%/}; u=${u%.git}
+  if [[ $u =~ ^https://[A-Za-z0-9.-]+/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+    slug=/${u#https://*/}/
+    if [[ $slug != */./* && $slug != */../* ]]; then BACKEND_REPOSITORY=$u; return 0; fi
+  fi
+  BACKEND_ERR="needs the https URL of a repository, like https://github.com/owner/repo"
+  return 1
+}
+
+settings_backend() {
+  local conf=$1 kind type url
+  BACKEND_TYPE= BACKEND_REPOSITORY= BACKEND_ERR=
+  if [ ! -e "$conf" ] && [ ! -L "$conf" ]; then BACKEND_TYPE=local; return 0; fi
+  # "<document type> <type of backend, or none>"; explode follows aliases
+  kind=$(yq 'explode(.) | type + " " + ((select(type == "!!map" and has("backend")) | .backend | type) // "none")' \
+    "$conf" 2>/dev/null) || kind=
+  case "$kind" in
+    *$'\n'*) kind= ;;
+    "!!null none" | "!!map none") BACKEND_TYPE=local; return 0 ;;
+  esac
+  case "$kind" in
+    "!!map !!map") ;;
+    "!!map "*) BACKEND_ERR="settings.yaml: write \`backend:\` as a map with \`type:\` under it, not a plain value"; return 1 ;;
+    *) BACKEND_ERR="settings.yaml cannot be read or is not a YAML map: $conf"; return 1 ;;
+  esac
+  type=$(yq 'explode(.) | .backend.type | select(type == "!!str")' "$conf" 2>/dev/null) || type=
+  case "$type" in
+    local) BACKEND_TYPE=local ;;
+    github-issues)
+      url=$(yq 'explode(.) | .backend.repository | select(type == "!!str")' "$conf" 2>/dev/null) || url=
+      [ -n "$url" ] || { BACKEND_ERR="settings.yaml: backend.type github-issues needs backend.repository"; return 1; }
+      settings_repository_url "$url" || { BACKEND_ERR="settings.yaml: backend.repository: $BACKEND_ERR"; return 1; }
+      BACKEND_TYPE=github-issues ;;
+    "") BACKEND_ERR="settings.yaml: backend.type is missing (use local or github-issues)"; return 1 ;;
+    *)
+      [[ $type =~ ^[A-Za-z0-9._-]+$ ]] && type=" '$type'" || type=
+      BACKEND_ERR="settings.yaml: unknown backend.type$type (use local or github-issues)"; return 1 ;;
+  esac
 }
 
 default_cmd() {

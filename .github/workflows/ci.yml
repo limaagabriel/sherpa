@@ -121,6 +121,33 @@ jobs:
       - name: Inventory run test
         run: bash scripts/inventory/test-run.sh
 
+      - name: Inventory backend test
+        run: bash scripts/inventory/test-backend.sh
+
+      - name: GitHub claim test
+        run: bash scripts/inventory/backends/github-issues/test-claim.sh
+
+      - name: GitHub setup test
+        run: bash scripts/inventory/backends/github-issues/test-setup.sh
+
+      - name: GitHub trust test
+        run: bash scripts/inventory/backends/github-issues/test-trust.sh
+
+      - name: GitHub fetch test
+        run: bash scripts/inventory/backends/github-issues/test-fetch-tickets.sh
+
+      - name: GitHub publish test
+        run: bash scripts/inventory/backends/github-issues/test-publish-results.sh
+
+      - name: GitHub branch sync test
+        run: bash scripts/inventory/backends/github-issues/test-sync-branch.sh
+
+      - name: GitHub loop test
+        run: bash scripts/inventory/backends/github-issues/test-loop.sh
+
+      - name: GitHub CLI test
+        run: bash scripts/inventory/backends/github-issues/test-cli.sh
+
       - name: CLI test
         run: bash bin/test-sherpa.sh
 

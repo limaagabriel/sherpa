@@ -124,4 +124,4 @@ Then create only the convention files you actually need, next to that
 
 Sherpa persists nothing automatically; `/persist` is opt-in. The one exception is the opt-in
 inventory, which keeps ticket state under `~/.config/sherpa/inventory` only when you run
-`sherpa init` or `sherpa loop`.
+`sherpa init` or `sherpa loop`. A GitHub board keeps its tickets on GitHub.
