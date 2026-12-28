@@ -14,6 +14,11 @@ adapters.
   because the adapters are: `node --test scripts/harness/test-*.mjs` (Node 24)
 - `hooks/` — Claude Code hook entry points (`guard-bash.sh` keeps read-only agents from changing state; `guard-write.sh` keeps their writes inside the handoff dir)
 - `inventory/` — inventory boards: tickets that wait, run or are queued per pack (`build-board.sh` writes `board.md`, `run.sh` runs one loop pass)
+- `inventory/backends/<type>/` — where a board keeps its tickets, one folder per `backend.type`
+  (`local`, `github-issues`), picked by `inventory/backend.sh`. Its files are parts of one backend,
+  so they need not follow the verb list. `github-issues/fake-gh.sh` stands in for `gh` in tests;
+  `github-issues/check-live.sh <owner/repo>` writes to a real GitHub repository, so run it by hand,
+  never in CI
 - `lib/` — sourced helpers with noun names; they define functions and are never run directly
 
 `bin/` (outside `scripts/`) holds the user-facing `sherpa` CLI under the same rules.

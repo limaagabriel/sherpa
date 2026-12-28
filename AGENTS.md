@@ -12,7 +12,7 @@ the workflow; sherpa offers the tools.
 - **Nothing in the repo unless asked** — `/persist` writes the in-context frame or plan into
   the repo (`.sherpa/` by default); there is no automatic run-state. Temp handoff files outside
   the repo are allowed (`protocols/handoff.md`), and the inventory keeps ticket state under
-  `~/.config/sherpa/inventory` only when you run it.
+  `~/.config/sherpa/inventory` (a GitHub board: on GitHub) only when you run it.
 - **`/analyze <branch or PR>`** — Pre-review analysis of changes; the report opens with a short
   context briefing, then lens findings checked by `analysis-reviewer`, plus a verdict.
 - **`/triage <PR>`** — categorizes all PR review feedback and flags lessons for
@@ -22,7 +22,12 @@ the workflow; sherpa offers the tools.
   lists them.
 - **`sherpa init` / `sherpa loop <project>`** (inventory) — opt-in ticket board under
   `~/.config/sherpa/inventory/<project>/`; the loop runs each ticket's next stage headless and parks
-  it at every gate. See README "Inventory".
+  it at every gate. Two kinds (`backend.type`): `local`, where the ticket files are the tickets, and
+  `github-issues`, where GitHub issues are the tickets and the files are copies. The push and trust
+  rules differ. The agent never pushes on either; on a GitHub board the loop itself pushes the
+  ticket's branch and its claim refs, and only writers' labels and comments count. `sherpa board`
+  shows a board; `sherpa release` frees an issue claimed by a machine that is off. See README
+  "Inventory", "GitHub boards" and "Trust".
 
 ## Versioning
 

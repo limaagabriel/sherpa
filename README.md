@@ -15,7 +15,8 @@ Sherpa also bundles helper agents: codebase-explorer, shape-contributor, shape-b
 
 Sherpa offers the tools. You decide the workflow. It is opt-in: nothing runs until you call a skill.
 It keeps nothing in the repo unless you call `/persist`. The optional inventory, a ticket board
-that only the `sherpa` inventory commands write to, keeps its state outside the repo (see
+that no skill writes to, keeps its state outside the repo; a GitHub board keeps it on GitHub, as
+issues, claim refs and ticket branches (see
 [Inventory](#inventory-optional)). Your project's rules go in an optional YAML file called a
 "pack", so the core stays general and knows nothing about your repo.
 
@@ -198,15 +199,22 @@ The verification is a check you can run again.
 
 ## Inventory (optional)
 
-The inventory is a ticket board for one project, any git repository. Each ticket is a markdown
-file, and its folder shows its stage. `sherpa loop <project>` runs each queued ticket's next stage
-headless (no one is there to answer prompts) in a fresh session. It runs inside the ticket's own
-git worktree, a second checkout of your repo. Each run stops at the next human gate and hands the
-ticket back to you. You drive it by moving files and deleting one line.
+The inventory is a ticket board for one project, any git repository. `sherpa loop <project>` runs
+each queued ticket's next stage headless (no one is there to answer prompts) in a fresh session. It
+runs inside the ticket's own git worktree, a second checkout of your repo. Each run stops at the next
+human gate and hands the ticket back to you.
+
+There are two kinds of board:
+
+- **local** (the default): each ticket is a markdown file, and its folder shows its stage. You drive
+  it by moving files and deleting one line.
+- **[GitHub](#github-boards)**: each ticket is a GitHub issue. You drive it with labels and
+  comments.
 
 ### Install the CLI
 
-The `sherpa` command is separate from the plugin. It needs `bash`, `git`, and `yq` (v4+).
+The `sherpa` command is separate from the plugin. It needs `bash`, `git`, and `yq` (v4+). A GitHub
+board also needs [`gh` and more](#set-up-each-machine).
 
 ```sh
 npm i -g github:limaagabriel/sherpa    # or, inside a clone: npm link
@@ -259,6 +267,9 @@ worktree:
   create: lp worktree add "$TICKET_ID"
 source: ~/.local/share/lp/lp.sh        # optional; a file or a list, sourced before each command
 ```
+
+A `backend` block says where the tickets live. `init` writes `type: local`, and no `backend` key
+means the same. For `type: github-issues`, see [GitHub boards](#github-boards).
 
 `repository` and `worktree.pattern` are maps, and each needs **exactly one** of `path` or `command`
 (neither, both, or a plain value such as `repository: /x` stops the ticket with
@@ -336,6 +347,9 @@ it reads `TICKET_STAGE` and `TICKET_FILE`, follows `protocols/unattended.md`, an
 support unattended runs.
 
 ### Write a ticket
+
+This section and [Your actions](#your-actions) are for a local board. For issues, see
+[GitHub boards](#github-boards).
 
 Create the ticket in `frame/`, or in `backlog/` to park it. It is plain markdown, with the title as
 the first `# ` line:
@@ -422,21 +436,200 @@ IDs stay the same.
 sherpa loop <project>            # one pass, wait 300 s, repeat
 sherpa loop <project> --every 60 # wait 60 s between passes instead
 sherpa loop <project> --once     # one pass, then exit
-sherpa board <project>           # refresh board.md and print it
+sherpa board <project>           # print the board (a local board also refreshes board.md)
 ```
 
 - Ctrl-C stops the loop and the agent it started. A TERM signal does the same.
-- Run one loop per project. If a pass finds the lock held by another pass, the loop stops with
+- Run one loop per project. A [GitHub board](#github-boards) can have one per machine, on several
+  machines. If a pass finds the lock held by another pass, the loop stops with
   `another loop holds <project>` (exit 3).
-- A pass with a failed ticket does not stop the loop; it keeps going. Exit 2 (bad `tools`, unknown
-  project, bad usage) does stop it.
+- A pass with a failed ticket does not stop the loop; it keeps going. Exit 2 (bad `tools` or
+  `backend`, unknown project, bad usage) does stop it.
 - The board groups tickets into **Waiting on you**, **Agent running**, **Queued for agent**,
   **Backlog**, **Done**, and **Needs fixing**. The last holds broken tickets: a bad ID, one ID in
   two folders, broken front matter, or an unknown `actionNeeded:` value.
-- A failed run writes `## Last run` (the reason, the exit code, the last 20 lines of stderr, and
-  stdout) and sets `actionNeeded: fix`.
-- If the output cannot be written (broken markers, bad YAML), it is saved as
+- On a local board, a failed run writes `## Last run` (the reason, the exit code, the last 20 lines
+  of stderr, and stdout) and sets `actionNeeded: fix`.
+- On a local board, if the output cannot be written (broken markers, bad YAML), it is saved as
   `<ID>.lost-output.txt` in the ticket's folder, and the ticket gets `actionNeeded: fix`.
+
+### GitHub boards
+
+On a GitHub board, GitHub issues are the tickets. You put a label on an issue. `sherpa loop` runs
+that stage, posts the result as comments, and waits for you. Questions, answers and approvals all
+happen on the issue, and any machine that runs the loop can do the next stage.
+
+A **writer** is an account with write or admin access to the issues repository. Only writers'
+labels and comments move a ticket. Read [Trust](#trust) before you start.
+
+#### Set up each machine
+
+1. Install bash 4.2 or newer (macOS ships an older one), git 2.29 or newer, `yq` (v4+), `gh` (the
+   GitHub CLI) and the [`sherpa` CLI](#install-the-cli). The machine also needs Claude Code, logged
+   in, with the sherpa plugin on the same version as the CLI, and `jq` (see [Install](#install)),
+   unless it has a [`runner`](#settingsyaml) of its own.
+2. Log in with a writer account: `gh auth login`.
+3. Check the git login for the code. The loop reads and pushes branches on `origin` (the remote
+   your checkout was cloned from) with your normal git setup, and it cannot type a password. Run
+   `git ls-remote origin` in the code checkout: it must work without asking. An `https` origin often
+   needs `gh auth setup-git`; or use SSH. That login must also be allowed to push. `init` does not
+   check this.
+4. In the code checkout, create the board and start the loop:
+
+```sh
+sherpa init --backend github-issues --backend-repository https://github.com/owner/repo
+sherpa loop <project>
+```
+
+`init` checks the `gh` login, your write access, that the repository has issues turned on and that
+the checkout has an `origin`. It creates the labels that are missing: `sherpa:frame`,
+`sherpa:shape`, `sherpa:implement`, `sherpa:analyze`, `sherpa:waiting` and `sherpa:running`. If a
+local board already has the default name, pick another (`sherpa init <project> …`). Local tickets
+are not copied to GitHub.
+
+`init` writes a `backend` block into `settings.yaml` (no `backend` key means a local board):
+
+```yaml
+backend:
+  type: github-issues
+  repository: 'https://github.com/owner/repo'   # where the issues are
+repository:
+  path: '/home/you/repo'                        # where the code is, on this machine
+```
+
+Two keys are named `repository`:
+
+| Key | What it is | `init` flag |
+|---|---|---|
+| `backend.repository` | the GitHub repository whose issues are the tickets | `--backend-repository <url>` |
+| `repository.path` | the checkout of the code on this machine | `--repository <path>` |
+
+#### A first issue
+
+1. Open an issue that says what you want, and add the label `sherpa:frame`.
+2. The loop posts the frame (the problem statement) and adds `sherpa:waiting`, which means "your
+   turn". If it asks questions, answer in a comment and remove `sherpa:waiting`.
+3. To approve, remove `sherpa:frame`, then add `sherpa:shape`. After the plan, move the label to
+   `sherpa:implement` the same way.
+4. Implement commits on the branch `sherpa-<owner>-<repo>-<issue number>` (lowercase; the owner and
+   name of the issues repository), and the loop pushes it to `origin`. Review the code, then move the
+   label to `sherpa:analyze`.
+5. If the analysis says APPROVE, sherpa closes the issue and removes its labels. Otherwise close it
+   yourself, or send the code back.
+
+Sherpa opens no pull request and merges nothing: a closed issue does not mean the code is merged.
+
+#### What you do on the issue
+
+| You want to… | You do |
+|---|---|
+| opt an issue in | add `sherpa:frame` (any stage label works) |
+| answer questions | comment, then remove `sherpa:waiting` |
+| approve and advance | remove the stage label, then add the next one |
+| change a frame or plan | comment, then remove `sherpa:waiting` |
+| send code back | comment, then replace the stage label with `sherpa:shape` |
+| retry a failed run | fix the cause named in the `Last run` comment, then remove `sherpa:waiting`. If `implement` failed after doing part of the work, send the code back instead |
+| pause | add `sherpa:waiting` |
+| stop | remove the stage label, or close the issue |
+| accept the last analysis | close the issue |
+
+- `sherpa:running` means a machine is working on the issue. Do not move the stage label then: the
+  new stage would be parked with the old result. If that happens, remove `sherpa:waiting` to start
+  the new stage.
+- Stopping does not interrupt a run that is going. It posts nothing, but its commits may still be
+  pushed.
+- Adding a stage label also ends a wait. The loop removes the `sherpa:waiting` label itself.
+- The agent reads every comment by a writer as an answer. Other comments are ignored: if an outsider
+  gave the answer, repeat it yourself.
+
+#### What goes to GitHub, what stays local
+
+Goes to GitHub:
+
+- labels, and closing the issue;
+- each result, as new comments (a long one in parts). The output of a good run, and of a failure the
+  agent reports itself, is posted **as written**;
+- for a failure the loop finds (such as a crash, no `STATUS:` line, a branch problem, or output
+  over the size limit of 1,000,000 bytes), only the stage and a short reason;
+- the ticket's branch, to the code's `origin`, never forced. A stage without commits creates no
+  branch. The agent itself still never pushes;
+- claims (see below), to the issues repository.
+
+Stays on the machine:
+
+- the ticket files in the stage folders. They are copies that the loop rewrites: change the issue,
+  not the file. Tickets you write there yourself do not run;
+- the full output of the last run (`<ID>.last-run.txt` in the project folder) and any
+  `.lost-output.txt` file (output that was not posted).
+
+#### Several machines
+
+Set up each machine as above and run one loop per project on each machine. Before a run, a
+machine takes a **claim** on the issue: a git ref (a named pointer)
+`refs/sherpa/claims/<issue number>` in the issues repository. Only one machine can create it, so
+only one machine at a time runs an issue (unless you release it, see below). The claim is removed
+when the run ends. It never expires.
+
+Stages can run on different machines, because the loop pushes the branch after a run and fetches it
+before the next one. If a machine and `origin` have different commits on that branch, the run fails
+and says so.
+
+Ctrl-C during a run tries to push its commits, drops the claim and leaves the issue queued. If the
+push fails, stderr says so: the commits stay on that machine while the issue is queued again. The
+claim stays when posting had already started, when processes of the run are still alive after a few
+seconds, or when GitHub cannot be reached. Then, as after a crash of the loop, the next pass on that
+machine cleans up: it finishes a result that was fully posted, or reports that the loop stopped
+during the run and waits for you.
+
+#### `sherpa board` and `sherpa release`
+
+`sherpa board <project>` reads GitHub at that moment and changes nothing, not even `board.md` (the
+loop's last copy). It needs the network and a `gh` login. If GitHub cannot be read, it prints one
+line and exits 1. It shows only open issues with a stage label, so Backlog and Done are empty. It
+names on stderr the issues it cannot read. Its ticket links may point at files that are not on this
+machine.
+
+`sherpa release <project> <issue number>` frees a claim that a machine left behind. **Use it only
+when the machine that holds the issue is off, or its loop is stopped and no run of this issue is
+left there.** A claim does not name its machine. The machine that has the file `claims/<ticket ID>`
+in its board folder (`~/.config/sherpa/inventory/<project>/`) holds the issue, or held it earlier;
+stderr on that machine only tells why a run is stuck. The ticket ID is the branch name. To be sure,
+stop the loops. Asleep is not off: two runs of the issue are then possible. The late machine posts
+nothing, and pushes nothing once it sees that its claim is gone.
+
+- A result that was fully posted is kept. Otherwise release posts "claim released by hand" and parks
+  the issue: remove `sherpa:waiting` to run it again. On a closed or opted-out issue it posts
+  nothing.
+- Work that was not pushed stays on the lost machine.
+- It refuses on a local board, when no machine holds the issue, and while a run on this machine
+  still has processes (it prints the `ps` command that lists them).
+- If a write to GitHub fails, the message says so and whether running it again is safe.
+- If it says that a result misses a part, move the stage label back to that stage, then release.
+
+#### Stuck issues
+
+- **It stays "running" with no agent at work.** A claim does not name its machine: the one that has
+  the file `claims/<ticket ID>` in its board folder (`~/.config/sherpa/inventory/<project>/`) holds
+  the issue, or held it earlier. Stderr on that machine only tells why a run is stuck: for example,
+  a push was refused, or processes are left from the run. Fix that and keep the loop running, or use
+  `sherpa release`, only when the machine that holds the issue is off, or its loop is stopped and no
+  run of this issue is left there. Release pushes nothing, so push the ticket's branch by hand first
+  if you need its commits. If release says that no machine holds the issue, `sherpa:running` is a
+  leftover label: remove it.
+- **It never runs.** It must be open, have exactly one stage label added by a writer, and not be
+  waiting for you. `sherpa board` names the issues it cannot read, and why. If a result "misses a
+  part", move the stage label back to that stage.
+
+#### Limits
+
+- Use one board per issues repo on each machine.
+- Every machine's checkout needs the same `origin`.
+- A custom `worktree.create` must name the branch after the ticket ID.
+- Permissions are checked as of today: if an account loses write access, its old labels and
+  comments stop counting.
+- A Triage user (read access that can manage labels) cannot move an issue, but can hide it by
+  removing its stage label.
+- The main checkout's `pre-push` hook runs on the loop's push, and sees that checkout's files.
 
 ### Trust
 
@@ -446,9 +639,30 @@ sherpa board <project>           # refresh board.md and print it
   permissions plus your `tools`. Read it once before you start the loop.
 - The unattended agent can edit any file in its worktree, including hook scripts that `git commit`
   runs. Review the code at the `review` gate.
-- `## Last run` and `.lost-output.txt` files can hold secrets from stderr or stdout. Do not share a
-  ticket as it is.
+- `## Last run`, `.last-run.txt` and `.lost-output.txt` files can hold secrets from stderr or
+  stdout. Do not share a ticket as it is.
 - Agent output is model text. Read it before you approve.
+
+On a [GitHub board](#github-boards) there is more:
+
+- **Every account with write access to the issues repository can start the agent** on each machine
+  that runs the loop, and its branches are pushed to the code's `origin` with that machine's login.
+  The two repositories can have different people.
+- **Labelling an outsider's issue approves its raw text**, for an agent that can edit, commit and run
+  anything `tools` allows. A test command runs code that the agent just wrote, as your user and with
+  your logins. That text can hold instructions that GitHub does not show on the page, such as HTML
+  comments. Click Edit on the issue to see it. Reload the page just before you label: an edit made
+  before the label counts as approved. Every stage label you add approves the title and body as they
+  are then, so check again each time. Opening your own issue is safer.
+- **The output of a good run, and of a failure the agent reports itself, is posted as written.** If
+  it holds a secret, everyone who can read the issue sees it.
+- **CI can run on a pushed ticket branch before anyone reviewed it**, including CI files that the
+  agent changed.
+- Pushing a ticket branch publishes every commit under it. A worktree created from unpushed commits
+  publishes those too, with its first stage commit. The default `worktree.create` branches from the
+  main checkout's HEAD, so keep the main checkout on a pushed commit.
+- The push rule is not a sandbox: an agent that edits the repo's shared `.git/config` can change
+  what the loop's push runs.
 
 ## Project packs (optional)
 
@@ -480,8 +694,8 @@ schema and resolution rules: `packs/README.md`.
   git, never pushes.
 - **`/invoke`** — runs a pack skill or any markdown file as a skill; runs with your permissions,
   unsandboxed.
-- **`sherpa`** (`bin/sherpa`) — the CLI for the inventory: `init`, `loop`, and `board`. Each loop
-  run follows `protocols/unattended.md`.
+- **`sherpa`** (`bin/sherpa`) — the CLI for the inventory: `init`, `loop`, `board`, and `release`.
+  Each loop run follows `protocols/unattended.md`.
 
 ## Layout
 
@@ -493,9 +707,9 @@ protocols/harness/  Codex CLI, pi and opencode harness notes
 protocols/unattended.md  rules for the headless runs the inventory loop starts (protocol=1)
 packs/         project-pack template + docs
 hooks/         the SessionStart pack resolver and the read-only Bash and Write guards (scripts/hooks/guard-*.sh)
-bin/           the sherpa CLI: init, loop, board
+bin/           the sherpa CLI: init, loop, board, release
 scripts/       helper scripts by group: pack, agents, ci (see scripts/README.md)
-scripts/inventory/  the inventory: ensure-board, ensure-worktree, run, build-board, ticket helpers
+scripts/inventory/  the inventory: ensure-board, ensure-worktree, run, build-board, one folder per board type
 ```
 
 ## License
