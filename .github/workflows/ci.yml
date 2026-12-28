@@ -142,6 +142,9 @@ jobs:
       - name: GitHub branch sync test
         run: bash scripts/inventory/backends/github-issues/test-sync-branch.sh
 
+      - name: GitHub loop test
+        run: bash scripts/inventory/backends/github-issues/test-loop.sh
+
       - name: CLI test
         run: bash bin/test-sherpa.sh
 
