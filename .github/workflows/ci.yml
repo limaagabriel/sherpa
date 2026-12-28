@@ -121,6 +121,9 @@ jobs:
       - name: Inventory run test
         run: bash scripts/inventory/test-run.sh
 
+      - name: GitHub claim test
+        run: bash scripts/inventory/backends/github-issues/test-claim.sh
+
       - name: CLI test
         run: bash bin/test-sherpa.sh
 
