@@ -136,6 +136,9 @@ jobs:
       - name: GitHub publish test
         run: bash scripts/inventory/backends/github-issues/test-publish-results.sh
 
+      - name: GitHub branch sync test
+        run: bash scripts/inventory/backends/github-issues/test-sync-branch.sh
+
       - name: CLI test
         run: bash bin/test-sherpa.sh
 
