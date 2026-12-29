@@ -203,6 +203,7 @@ IDs stay the same.
      passes  every 300 s, Ctrl-C to stop
 
    14:02:11 myapp: looking for queued tickets
+
    14:02:11 myapp: T-7: picked up for implement
    14:02:14 myapp: T-7: implement running in /home/me/work/T-7
    14:31:35 myapp: T-7: implement finished after 29m24s, waiting on you (review)
@@ -215,7 +216,7 @@ IDs stay the same.
    On a GitHub board the `board` line has the repository URL (and the project URL) instead of a
    folder. With `repository.command`, the `code` line names the setting; the command is not run.
 
-   An empty line on stderr ends the lines of each ticket that was picked up.
+   An empty line on stderr comes before and after the lines of each ticket that was picked up.
 
    A ticket can also be `skipped` (on a GitHub board, for example, when another machine has it) or
    `failed`, with the reason when the pass has one. An empty pass says `nothing queued`.

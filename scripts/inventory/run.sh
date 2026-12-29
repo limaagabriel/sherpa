@@ -18,8 +18,9 @@
 #   Progress goes to stderr as `HH:MM:SS <project>: <text>` (local time): the pass starting; for each
 #   queued ticket, picked up or skipped, the worktree the runner starts in, and how it ended (with
 #   the time it took, and the action it waits on or the reason it failed, when run.sh has one); then
-#   the counts, or `nothing queued`. See run_log (scripts/lib/inventory.sh). Titles are never printed. After a ticket that was
-#   picked up, past its TICKET line, one empty stderr line closes its group.
+#   the counts, or `nothing queued`. See run_log (scripts/lib/inventory.sh). Titles are never printed. One empty
+#   stderr line comes before a picked-up ticket's lines and one after its TICKET line; two such tickets
+#   in a row share one.
 # Exit:   0 pass finished; 1 a ticket failed, the backend could not refresh, or unknown project;
 #   2 usage, `tools` is not a list of one-line strings (checked only when no runner is set), or
 #   settings.yaml names a backend that cannot be loaded; 3 pass already running.
@@ -52,6 +53,8 @@ run_took() { # <seconds>: 12s, 29m24s, 1h02m
   elif [ "$1" -lt 3600 ]; then printf '%dm%02ds\n' $(($1 / 60)) $(($1 % 60))
   else printf '%dh%02dm\n' $(($1 / 3600)) $(($1 % 3600 / 60)); fi
 }
+run_gap=  # set while the last line on stderr is an empty one
+run_blank() { [ -n "$run_gap" ] || (echo >&2 2>/dev/null) || true; run_gap=1; }  # never fails, as in run_log
 run_log "looking for queued tickets"
 backend_refresh || exit 1
 board; failed=0 run_queued= run_count=0
@@ -61,8 +64,8 @@ for stage in "${LOOP_STAGES[@]}"; do
     [ -f "$f" ] && [ "$(ticket_state "$f" "$project")" = queued ] || continue
     id=$(basename "$f" .md); task="$(cd "$(dirname "$f")" && pwd)/$id.md"
     run_queued=1 run_busy=$id run_stage=$stage
-    backend_begin "$id" "$stage" || { run_busy=; run_log "$id: skipped for $stage"; board; continue; }
-    run_start=$SECONDS; run_log "$id: picked up for $stage"
+    backend_begin "$id" "$stage" || { run_busy=; run_log "$id: skipped for $stage"; run_gap=; board; continue; }
+    run_start=$SECONDS; run_blank; run_log "$id: picked up for $stage"; run_gap=
     echo "$id" >"$lock/ticket"; board
     kind=failed rc=0 why= action=approval wt= BACKEND_WHY=
     case $stage in implement) action=review ;; analyze) action=decision ;; esac
@@ -105,7 +108,7 @@ for stage in "${LOOP_STAGES[@]}"; do
     esac
     echo "TICKET $project/$id $stage: $kind"
     board
-    (echo >&2 2>/dev/null) || true  # closes the ticket's group of lines; never fails, as in run_log
+    run_blank  # closes the ticket's group of lines
   done
 done
 if [ -z "$run_queued" ]; then run_log "nothing queued"

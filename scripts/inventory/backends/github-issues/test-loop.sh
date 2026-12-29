@@ -125,7 +125,7 @@ said() { # <machine>
     -e 's|^(p: [^ ]+: [a-z]+ running in )/.*|\1WT|' "$C/err-$1"
 }
 ran() { # <n> <stage> <how it ended>: all that a pass which ran that one issue says
-  printf 'p: looking for queued tickets\np: sherpa-o-r-%s: picked up for %s\np: sherpa-o-r-%s: %s running in WT\np: sherpa-o-r-%s: %s %s\n\np: pass finished: 1 run, 0 failed' \
+  printf 'p: looking for queued tickets\n\np: sherpa-o-r-%s: picked up for %s\np: sherpa-o-r-%s: %s running in WT\np: sherpa-o-r-%s: %s %s\n\np: pass finished: 1 run, 0 failed' \
     "$1" "$2" "$1" "$2" "$1" "$2" "$3"
 }
 nothing_said=$'p: looking for queued tickets\np: nothing queued'

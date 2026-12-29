@@ -348,7 +348,7 @@ settings "bash $tmp/runner.sh"
 # the last pass's stderr with the times and the seconds taken out; any other line stays as it is
 said() { sed -E -e 's/^[0-9]{2}:[0-9]{2}:[0-9]{2} p: /p: /' -e 's/(finished|failed) after [0-9]+s/\1 after Ns/' "$tmp/rerr"; }
 ran() { # <id> <stage> <how it ended> <failed count>: all a pass with that one ticket says
-  printf 'p: looking for queued tickets\np: %s: picked up for %s\np: %s: %s running in %s\np: %s: %s %s\n\np: pass finished: 1 run, %s failed' \
+  printf 'p: looking for queued tickets\n\np: %s: picked up for %s\np: %s: %s running in %s\np: %s: %s %s\n\np: pass finished: 1 run, %s failed' \
     "$1" "$2" "$1" "$2" "$tmp/wt/$1" "$1" "$2" "$3" "$4"
 }
 
@@ -388,7 +388,7 @@ accents=$(yes é | head -n 100000 | tr -d '\n')
 for pad in '' x; do  # one of the two puts the cut inside a two-byte character
   reset; mk frame T-1; ctl out "STATUS: $pad${accents}TAILEND"$'\n'; go
   line=$(grep ' failed after ' "$tmp/rerr")
-  assert_eq "log long$pad: lines" "$(wc -l <"$tmp/rerr" | tr -d ' ')" 6
+  assert_eq "log long$pad: lines" "$(wc -l <"$tmp/rerr" | tr -d ' ')" 7
   assert_contains "log long$pad: start kept" "$line" "unreadable STATUS line: STATUS: ${pad}éé"
   [[ $line == *é... ]] || { echo "FAIL [log long$pad: cut and marked]"; fail=1; }
   n=$(printf '%s' "$line" | wc -c)
@@ -402,12 +402,13 @@ assert_not_contains "log: no title" "$rerr" "Title"
 assert_not_contains "log: no body" "$rerr" "body words"
 assert_not_contains "log: no output" "$rerr" "agent words"
 assert_eq "log: every line is stamped or empty" "$(grep -cvE '^([0-9]{2}:[0-9]{2}:[0-9]{2} p: .*)?$' "$tmp/rerr")" 0
-assert_eq "log: one empty line per ticket" "$(grep -c '^$' "$tmp/rerr")" 2
+assert_eq "log: tickets in a row share an empty line" "$(grep -c '^$' "$tmp/rerr")" 3
 
-# both streams in one place: the empty line closes each ticket's group, after its TICKET line
+# both streams in one place: an empty line before and after each ticket's group, one between two
 reset; mk implement T-1; mk frame T-2; ctl out $'STATUS: GATE protocol=1\nx\n'
 bash "$here/run.sh" "$project" >"$tmp/rerr" 2>&1
 assert_eq "log: two tickets, one stream" "$(said)" "p: looking for queued tickets
+
 p: T-1: picked up for implement
 p: T-1: implement running in $tmp/wt/T-1
 p: T-1: implement finished after Ns, waiting on you (review)
@@ -434,7 +435,7 @@ assert_eq "log: nothing queued" "$(said)" $'p: looking for queued tickets\np: no
 
 reset; mk frame T-1; ctl out $'STATUS: GATE protocol=1\nx\n'; settings "bash $tmp/runner.sh" "exit 1"; rm -rf "$tmp/wt"; go
 assert_eq "log: no worktree" "$(said)" \
-  $'p: looking for queued tickets\np: T-1: picked up for frame\np: T-1: frame failed after Ns: worktree: could not be prepared\n\np: pass finished: 1 run, 1 failed'
+  $'p: looking for queued tickets\n\np: T-1: picked up for frame\np: T-1: frame failed after Ns: worktree: could not be prepared\n\np: pass finished: 1 run, 1 failed'
 settings "bash $tmp/runner.sh"
 
 # a closed or broken stderr never fails a pass
@@ -471,7 +472,7 @@ assert_eq "log: all skipped" "$(said)" \
 assert_eq "log: all skipped, stdout and exit" "$rc|$out" "0|"
 reset; mk frame T-1; mk frame T-2; copied
 assert_contains "log: skip, then a one-line reason" "$(said)" \
-  $'p: T-1: skipped for frame\np: T-2: picked up for frame\np: T-2: frame failed after Ns: first[31m line\n\np: pass finished: 1 run, 1 failed'
+  $'p: T-1: skipped for frame\n\np: T-2: picked up for frame\np: T-2: frame failed after Ns: first[31m line\n\np: pass finished: 1 run, 1 failed'
 
 # --- setup errors
 bash "$here/run.sh" nope >/dev/null 2>&1; assert_exit "unknown project" $? 1
