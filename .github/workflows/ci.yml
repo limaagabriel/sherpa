@@ -31,6 +31,9 @@ jobs:
       - name: Retired terms
         run: bash scripts/ci/check-terms.sh
 
+      - name: Docs links
+        run: bash scripts/ci/check-docs.sh
+
       - name: Shared rules inlined
         run: bash scripts/agents/build-rules.sh --check
 
@@ -96,6 +99,9 @@ jobs:
 
       - name: Retired terms test
         run: bash scripts/ci/test-check-terms.sh
+
+      - name: Docs links test
+        run: bash scripts/ci/test-check-docs.sh
 
       - name: Twin generator test
         run: bash scripts/agents/test-build-twins.sh

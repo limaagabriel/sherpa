@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fails if any retired term (scripts/ci/retired-terms.txt) shows up in the
-# tracked skill/agent/readme surface. Prints file:line:match for every hit.
+# tracked skill/agent/readme/docs surface. Prints file:line:match for every hit.
 #
 # Env overrides (for fixture tests only):
 #   REPO_ROOT   - git repo to scan (default: this repo)
@@ -10,7 +10,7 @@ set -euo pipefail
 
 repo_root="${REPO_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 terms_file="${TERMS_FILE:-$repo_root/scripts/ci/retired-terms.txt}"
-read -r -a scan_paths <<<"${SCAN_PATHS:-skills agents README.md AGENTS.md .codex/agents .pi/agents}"
+read -r -a scan_paths <<<"${SCAN_PATHS:-skills agents docs README.md AGENTS.md .codex/agents .pi/agents}"
 
 if [[ ! -f "$terms_file" ]]; then
   echo "check-terms: terms file not found: $terms_file" >&2
