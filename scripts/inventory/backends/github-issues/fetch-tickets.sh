@@ -109,7 +109,7 @@ _github_issues_fetch_part() { # <comment-file> <out-file>: the text of one resul
 # "<section> <claim sha>". Fills the caller's runs and answers arrays and, keyed by run, its last,
 # total, action, code and broken maps; part is keyed "<run> <i>" and names <comment-file>.text.
 _github_issues_fetch_results() { # <replay-out-dir>
-  local re='^<!-- sherpa:result stage=(frame|plan|implementation|analysis|last-run) run=([0-9a-f]{40})'
+  local re='^<!-- sherpa:result stage=(frame|plan|implementation|analysis|last-run) run=([0-9a-f]{40}([0-9a-f]{24})?)'
   re+=' part=([1-9][0-9]{0,2})/([1-9][0-9]{0,2}) action=(answers|approval|review|decision|fix)'
   re+=' code=([0-9a-f]{40}([0-9a-f]{24})?|-) -->$'
   local file line s run i k seq sec
@@ -117,9 +117,9 @@ _github_issues_fetch_results() { # <replay-out-dir>
     [ -f "$file" ] || continue
     line=; IFS= read -r line <"$file" || true
     [[ $line =~ $re ]] || { answers+=("$file"); continue; }
-    s=${BASH_REMATCH[1]} run="${BASH_REMATCH[1]} ${BASH_REMATCH[2]}" i=${BASH_REMATCH[3]} k=${BASH_REMATCH[4]}
+    s=${BASH_REMATCH[1]} run="${BASH_REMATCH[1]} ${BASH_REMATCH[2]}" i=${BASH_REMATCH[4]} k=${BASH_REMATCH[5]}
     [ -n "${last[$run]:-}" ] || runs+=("$run")
-    action[$run]=${BASH_REMATCH[5]} code[$run]=${BASH_REMATCH[6]}
+    action[$run]=${BASH_REMATCH[6]} code[$run]=${BASH_REMATCH[7]}
     seq=${file##*/}; last[$run]=$((10#$seq))
     [ "${total[$run]:-$k}" = "$k" ] && [ "$i" -le "$k" ] || broken[$run]=1
     total[$run]=$k

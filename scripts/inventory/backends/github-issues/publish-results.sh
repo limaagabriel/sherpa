@@ -131,7 +131,7 @@ github_issues_publish() {
     _github_issues_fetch_project "$1" || exit 1
     [[ $n =~ ^[1-9][0-9]*$ && $stage =~ ^(frame|shape|implement|analyze)$ && $kind =~ ^(done|gate|failed)$ &&
       $action =~ ^(answers|approval|review|decision|fix)$ && $code =~ ^(-|[0-9a-f]{40}([0-9a-f]{24})?)$ &&
-      $run =~ ^[0-9a-f]{40}$ ]] || { echo "github-issues: cannot publish: bad argument" >&2; exit 1; }
+      $run =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]] || { echo "github-issues: cannot publish: bad argument" >&2; exit 1; }
     host=${url#https://}; host=${host%%/*}; slug=${url#https://*/}
     tmp=$(mktemp -d) || exit 1
     trap 'rm -rf "$tmp"' EXIT
@@ -170,7 +170,7 @@ github_issues_publish() {
 github_issues_publish_finish() {
   ( n=$2 sha=$3
     _github_issues_fetch_project "$1" || exit 3
-    [[ $sha =~ ^[0-9a-f]{40}$ ]] || # the issue read checks <n>
+    [[ $sha =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]] || # the issue read checks <n>
       { echo "github-issues: cannot finish: bad argument" >&2; exit 3; }
     host=${url#https://}; host=${host%%/*}; slug=${url#https://*/}
     tmp=$(mktemp -d) || exit 3

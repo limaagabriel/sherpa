@@ -1,14 +1,24 @@
 #!/usr/bin/env bash
-# Usage: test-fetch-tickets.sh
-# Input:  none; fake issues and projects in a temp FAKE_GH_DIR with fake-gh.sh first on PATH as `gh`, and a local
+# Usage: test-fetch-tickets.sh [sha1|sha256]
+# Input:  the object format of the claims, none for both at once; fake issues and projects in a temp FAKE_GH_DIR with fake-gh.sh first on PATH as `gh`, and a local
 #   bare repo, reached through url.<path>.insteadOf, that holds the claims. Needs git and yq. Never
 #   touches the network.
-# Output: "PASS: all fetch cases" or FAIL lines plus "FAILED".
+# Output: per format, "PASS: all fetch cases (<format>)" or FAIL lines plus "FAILED (<format>)".
 # Exit:   0 when every case passes, 1 otherwise.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+if [ $# -eq 0 ]; then
+  # at once, as one after the other would take twice as long
+  bash "$here/test-fetch-tickets.sh" sha1 >"$tmp/sha1" 2>&1 & first=$!
+  bash "$here/test-fetch-tickets.sh" sha256 >"$tmp/sha256" 2>&1 & second=$!
+  rc=0; wait "$first" || rc=1; wait "$second" || rc=1
+  cat "$tmp/sha1" "$tmp/sha256"
+  exit "$rc"
+fi
+format=$1
+case $format in sha1) hex=40 ;; sha256) hex=64 ;; *) echo "usage: test-fetch-tickets.sh [sha1|sha256]" >&2; exit 2 ;; esac
 fail=0
 source "$here/../../../lib/assert.sh"
 source "$here/fetch-tickets.sh"
@@ -16,6 +26,7 @@ source "$here/fetch-tickets.sh"
 export HOME="$tmp/home" GIT_CONFIG_NOSYSTEM=1 GIT_ALLOW_PROTOCOL=file
 export SHERPA_CONFIG_DIR="$tmp/config" FAKE_GH_DIR="$tmp/gh"
 unset XDG_CONFIG_HOME GIT_CONFIG_GLOBAL
+export GIT_DEFAULT_HASH=$format # of the claims repo and of a claim taken in it
 url=https://github.invalid/o/r
 mkdir -p "$HOME" "$tmp/bin"
 ln -s "$here/fake-gh.sh" "$tmp/bin/gh"
@@ -56,7 +67,7 @@ unlabel() { # <name> [<actor>]
 comment() { # <body> [<author>]
   _event IssueComment "\"lastEditedAt\":null,\"includesCreatedEdit\":false,\"editor\":null,\"author\":$(_by "${2:-alice}"),\"body\":$(j "$1")"
 }
-sha() { printf '%040d' "$1"; }
+sha() { printf '%0*d' "$hex" "$1"; }
 part() { # <marker> <run number> <i> <k> <action> <code|-> <text> [<author>]: one result comment
   local sec body code=$6
   sec=$(section_of "$1"); [ "$code" = - ] || code=$(sha "$code")
@@ -201,6 +212,16 @@ assert_contains "marker-like comment" "$(text implement 1)" $'see\n<!-- \\sherpa
 assert_contains "unknown marker is an answer" "$(text implement 1)" "not a result"
 assert_not_contains "results are not answers" "$(text implement 1)" "sherpa:result stage=plan run=0"
 assert_not_contains "forged result" "$(text implement 1)" forged
+
+# a run that is no claim hash makes no result: the comment is read as an answer
+issue 9 "Run length" "b"; label sherpa:implement
+for length in 39 41 63 65; do hex=$length result plan 1 approval - "run of $length"; done
+fetch
+assert_not_contains "run length: no result" "$(text implement 9)" "sherpa:plan"
+for length in 39 41 63 65; do
+  assert_contains "run of $length: an answer" "$(text implement 9)" "run of $length"
+done
+rm -r "$gh_repo/issues/9"
 
 # the plan is run again and only its first part arrives: its own stage keeps the whole older one
 on 1; unlabel sherpa:implement; label sherpa:shape
@@ -478,5 +499,5 @@ good; dragged 1 Frame mallory
 sed -i.bak 's/"state":"OPEN"/"state":"CLOSED"/' "$fix/issue.json"; keep closed
 assert_eq "keep closed: no copy" "$(ls "$dir"/*/sherpa-o-r-1.md 2>/dev/null)" ""
 
-[ "$fail" -eq 0 ] && echo "PASS: all fetch cases" || echo "FAILED"
+[ "$fail" -eq 0 ] && echo "PASS: all fetch cases ($format)" || echo "FAILED ($format)"
 exit "$fail"
