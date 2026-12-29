@@ -7,7 +7,7 @@ description: Opt-in. Writes the in-context frame and/or plan to disk for a later
 
 Sherpa keeps the frame and plan in conversation by default. Run this only when you want
 them on disk — to resume in a fresh session, or to commit them. The separate opt-in inventory
-(`sherpa loop`, see README "Inventory") keeps its ticket state on its own; this skill does not touch it.
+(`sherpa loop`, see sherpa's `docs/board.md`) keeps its ticket state on its own; this skill does not touch it.
 Sherpa writes nothing in the repo unless you run `/persist`; temp handoff files outside it follow `protocols/handoff.md`.
 
 ## Steps

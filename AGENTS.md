@@ -28,8 +28,9 @@ the workflow; sherpa offers the tools.
   project sets the stage. The push and trust rules differ. The agent never pushes on any of them; on
   the two GitHub kinds the loop itself pushes the ticket's branch and its claim refs, and only
   writers' labels, card moves and comments count. Sherpa never moves a card. `sherpa board` shows a
-  board; `sherpa release` frees an issue claimed by a machine that is off. See README "Inventory",
-  "GitHub boards", "GitHub project boards" and "Trust".
+  board; `sherpa release` frees an issue claimed by a machine that is off. See `docs/board.md`,
+  `docs/board-github.md`, `docs/board-github-projects.md`, `docs/board-reference.md` and
+  `docs/board-trust.md`.
 
 ## Versioning
 
