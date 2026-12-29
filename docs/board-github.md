@@ -166,8 +166,12 @@ machine.
 when the machine that holds the issue is off, or its loop is stopped and no run of this issue is
 left there.** To find that machine, see [Which machine holds an issue](#which-machine-holds-an-issue).
 
-To be sure that no run is left, stop the loops. Asleep is not off: two runs of the issue are then
-possible. The late machine posts nothing, and pushes nothing once it sees that its claim is gone.
+To be sure that no run is left, stop the loop on the machine that holds the issue, then check that
+no process of the run is left there. Run on that machine, `sherpa release` refuses while it finds
+some. Asleep is not off: if you release while that machine sleeps, two runs of the issue are
+possible. When the machine that held the claim wakes up after the release, it posts and pushes
+nothing once it sees that its claim is gone. But a machine that fell asleep while it was already
+posting can still finish posting.
 
 - A result that was fully posted is kept. Otherwise release posts "claim released by hand" and parks
   the issue: remove `sherpa:waiting` to run it again. On a closed or opted-out issue it posts
@@ -186,8 +190,9 @@ possible. The late machine posts nothing, and pushes nothing once it sees that i
    [Which machine holds an issue](#which-machine-holds-an-issue).
 2. Before you release, push the ticket's branch by hand if you need its commits. Release pushes
    nothing.
-3. Fix that cause and keep the loop running, or use `sherpa release`, only when the machine that
-   holds the issue is off, or its loop is stopped and no run of this issue is left there.
+3. Fix that cause and keep the loop running. Or, only when the machine that holds the issue is off
+   (asleep is not off), or its loop is stopped and no run of this issue is left there, use
+   [`sherpa release`](#sherpa-board-and-sherpa-release).
 4. If release says that no machine holds the issue, `sherpa:running` is a leftover label: remove it.
 
 **It never runs.**

@@ -2,8 +2,10 @@
 
 For: anyone about to start a loop. What can the unattended agent do, and who can start it?
 
-- `runner` and `worktree.create` run shell from `settings.yaml`, `tools` widens what the unattended
-  agent may run, and the agent reads your repo. Use only repos you trust.
+- `runner`, `worktree.create`, `repository.command` and `worktree.pattern.command` run shell from
+  `settings.yaml`. The `source` files run shell too: they are sourced before each of these commands,
+  and before the default `git worktree add`. `tools` widens what the unattended agent may run, and
+  the agent reads your repo. Use only repos you trust.
 - Without `runner`, the command shown under [settings](board-reference.md#settingsyaml) is exactly what runs, with exactly those
   permissions plus your `tools`. Read it once before you start the loop.
 - The unattended agent can edit any file in its worktree, including hook scripts that `git commit`

@@ -110,8 +110,8 @@ Rules for `tools`:
 - Each entry expands like `path` (`~`, `$NAME`, `${NAME}`, with `TICKET_ID` set; nothing is run).
   Use absolute paths or `~`.
 - The files are sourced in order, in the same shell as the command, before `repository.command`,
-  `worktree.pattern.command`, `worktree.create` and `runner`. They are not sourced before the
-  default `claude -p` command.
+  `worktree.pattern.command`, `worktree.create` (or the default `git worktree add`) and `runner`.
+  They are not sourced before the default `claude -p` command.
 - Anything a file prints goes to stderr, never to a command's output, so it cannot break a path or
   the `STATUS:` line.
 - A missing file, or one whose sourcing fails, stops the ticket with

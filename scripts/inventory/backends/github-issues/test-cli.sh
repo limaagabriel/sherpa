@@ -314,7 +314,7 @@ case_bad() {
 
   run A help
   assert_contains "help: release" "$out" "sherpa release <project> <issue number>"
-  assert_contains "help: warning" "$(tr -s ' \n' '  ' <<<"$out")" "only when the other machine is off"
+  assert_contains "help: warning" "$(tr -s ' \n' '  ' <<<"$out")" "only when the machine that holds the issue is off (asleep is not off), or its loop is stopped and no run of the issue is left there"
   assert_contains "help: whole" "$out" "sherpa help"
 
   assert_eq "bad: no write" "$(writes)" ""
