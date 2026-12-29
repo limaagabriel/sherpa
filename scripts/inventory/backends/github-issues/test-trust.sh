@@ -89,7 +89,7 @@ replay() { # sets out (the dump), rc and err; a new permission cache unless keep
   render
   rm -rf "$tmp/out" "$tmp/json"; rc=0
   [ -n "$keep_cache" ] || cache_n=$((cache_n + 1))
-  { github_issues_issue_read "$url" 1 "$tmp/json" &&
+  { github_issues_issue_read "$url" 1 "$tmp/json" ${github_project_url:+"$github_project_url"} &&
     github_issues_replay "$url" "$tmp/json" "$tmp/cache$cache_n" "$tmp/out"; } 2>"$tmp/err" || rc=1
   err=$(cat "$tmp/err")
   out=; [ ! -d "$tmp/out" ] || out=$(dump "$tmp/out")
@@ -304,6 +304,173 @@ assert_contains "strict shell" "$strict" "waiting yes"
 # --- the escape rule, moved out of ticket_apply_result ---
 printf '## Answers\n## Answers \n<!-- sherpa:plan -->\n<!-- /sherpa:plan -->\n  <!-- sherpa:plan -->\n<!-- other -->\n' >"$tmp/esc"
 assert_eq "ticket_escape" "$(ticket_escape "$tmp/esc")" $'\\## Answers\n## Answers \n<!-- \\sherpa:plan -->\n<!-- \\/sherpa:plan -->\n  <!-- sherpa:plan -->\n<!-- other -->'
+
+# --- a GitHub project board: the card's column sets the stage ---
+board=https://github.com/users/alice/projects/4
+other=https://github.com/users/mallory/projects/1
+automation='github-project-automation[bot]'
+move() { # <actor> <minute> <column> [<project url>]
+  event "$(printf '{"__typename":"ProjectV2ItemStatusChangedEvent","createdAt":"%s","actor":%s,"status":"%s","project":{"url":"%s"}}' \
+    "$(at "$2")" "$(actor "$1")" "$3" "${4:-$board}")"
+}
+reopen() { event "$(printf '{"__typename":"ReopenedEvent","createdAt":"%s","actor":%s}' "$(at "$2")" "$(actor "$1")")"; } # <actor> <minute>
+card() { # <column|""> [<archived>] [<project url>]: adds a card to the issue, created at $card_at
+  local value=null
+  [ -z "$1" ] || value="{\"name\":\"$1\"}"
+  printf '{"createdAt":"%s","isArchived":%s,"project":{"url":"%s"},"fieldValueByName":%s}\n' \
+    "${card_at:-$(at 0)}" "${2:-false}" "${3:-$board}" "$value" >>"$fix/cards"
+}
+put() { rm -f "$fix/cards"; card "$@"; } # the card's state now
+# the ticket most cases start from: an outsider's issue that a writer dragged into Frame
+dragged() { issue mallory "Add dark mode" $'Please add it.\n'; card Frame; move alice 1 Frame; }
+no_ticket() { # <label>
+  assert_eq "$1: no stage" "$(state_of stage)" ""
+  assert_eq "$1: no stage-seq" "$(state_of stage-seq)" ""
+  [ ! -e "$tmp/out/title" ] && [ ! -e "$tmp/out/body" ] || { echo "FAIL [$1]: wrote the text"; fail=1; }
+}
+ignored() { readable "$1"; no_ticket "$1"; assert_contains "$1: why" "$(state_of ignored)" "$2"; } # <label> <reason part>
+withdrawn() { readable "$1"; no_ticket "$1"; assert_eq "$1: not ignored" "$(state_of ignored)" ""; } # <label>
+
+fresh_accounts
+github_project_url=$board
+dragged; readable "a writer's move"; base=$out
+assert_eq "a writer's move" "$base" $'number 1\nstate open\nstage frame\nwaiting no\nstage-seq 000001\ntitle: Add dark mode\nbody:\nPlease add it.'
+assert_contains "the project query" "$(cat "$FAKE_GH_DIR/query")" PROJECT_V2_ITEM_STATUS_CHANGED_EVENT
+github_project_url=$board/; dragged; same "a project URL with a final slash"
+github_project_url=https://github.com/users/Alice/projects/4; dragged; same "a project URL in another case"
+github_project_url=$board
+caps=https://github.com/users/Alice/projects/4
+issue mallory "Add dark mode" $'Please add it.\n'; card Frame false "$caps"; move alice 1 Frame "$caps"; same "GitHub's URL in another case"
+assert_contains "the card's date is asked" "$(cat "$FAKE_GH_DIR/query")" "nodes{createdAt isArchived"
+for column in Shape Implement Analyze; do
+  dragged; put "$column"; move adam 2 "$column"; readable "moved to $column"
+  assert_eq "moved to $column" "$(state_of stage)" "${column,,}"
+  assert_eq "moved to $column seq" "$(state_of stage-seq)" 000002
+done
+dragged; put FRAME; move alice 2 frame; readable "column case"; assert_eq "column case" "$(state_of stage)" frame
+
+for who in mallory terry - "$automation" 'helper[bot]'; do
+  echo write >"$gh_repo/permission/helper[bot]"
+  dragged; put Implement; move "$who" 2 Implement; ignored "moved by $who" "not made by a writer"
+  # never back to the writer's older move, even into the same column
+  dragged; move "$who" 2 Frame; ignored "writer's move, then $who" "not made by a writer"
+done
+dragged; put Implement; event "$(printf '{"__typename":"ProjectV2ItemStatusChangedEvent","createdAt":"%s","actor":{"__typename":"Mannequin","login":"alice"},"status":"Implement","project":{"url":"%s"}}' "$(at 2)" "$board")"
+ignored "a placeholder account named like a writer moves" "not made by a writer"
+
+# --- only this project ---
+dragged; move mallory 2 Implement "$other"; same "a move on another project"
+dragged; move alice 2 Implement "$other"; same "a writer's move on another project"
+dragged; card Implement false "$other"; same "a card on another project"
+issue mallory "T" "b"; card Frame; move alice 1 Frame "$other"; ignored "only another project's move" "no move"
+issue mallory "T" "b"; card Frame false "$other"; move alice 1 Frame; ignored "no card here" "no card"
+issue mallory "T" "b"; move alice 1 Frame; ignored "no card at all" "no card"
+issue mallory "T" "b"; for ((c = 0; c < 100; c++)); do card Frame false "$other"; done; card Frame; move alice 1 Frame
+unreadable "the card is past the first page" "too many projects"
+dragged; card Frame; unreadable "two cards" "two cards"
+
+# --- labels: stage labels mean nothing here, waiting works as on a label board ---
+dragged; label alice 2 sherpa:implement; same "a writer's stage label"
+dragged; unlabel alice 2 sherpa:frame; same "removing a stage label"
+issue mallory "T" "b"; card Backlog; label alice 1 sherpa:frame; withdrawn "only a stage label"
+dragged; label alice 2 sherpa:waiting; readable "waiting on a card"
+assert_eq "card waiting" "$(state_of waiting)" yes; assert_eq "card waiting-seq" "$(state_of waiting-seq)" 000002
+base=$out
+dragged; label alice 2 sherpa:waiting; unlabel mallory 3 sherpa:waiting; same "outsider removes waiting from a card"
+dragged; label terry 2 sherpa:waiting; readable "Triage adds waiting"; assert_eq "Triage waiting" "$(state_of waiting)" no
+dragged; label alice 2 sherpa:waiting; unlabel alice 3 sherpa:waiting; readable "writer removes waiting"
+assert_eq "card not waiting" "$(state_of waiting)" no
+dragged; label alice 2 sherpa:waiting; put Shape; move alice 3 Shape; readable "a move clears waiting"
+assert_eq "move clears waiting" "$(state_of waiting)" no; assert_eq "was waiting" "$(state_of was-waiting-seq)" 000002
+assert_eq "move after waiting" "$(state_of stage-seq)" 000003
+dragged; label alice 2 sherpa:waiting; put Shape; move terry 3 Shape; ignored "Triage move" "writer"
+assert_eq "Triage move clears no waiting" "$(state_of waiting)" yes
+
+# --- a reopening cancels the moves before it, whoever reopens ---
+for who in alice mallory - "$automation"; do
+  dragged; reopen "$who" 2; ignored "reopened by $who" "reopened"
+done
+dragged; reopen mallory 1; ignored "reopened in the second of the move" "reopened"
+issue mallory "T" "b"; card Frame; reopen mallory 1; move alice 1 Frame; ignored "reopened just before, same second" "reopened"
+issue mallory "T" "b"; card Frame; reopen alice 1; move alice 2 Frame; readable "moved after a reopening"
+assert_eq "moved after a reopening" "$(state_of stage)" frame
+assert_eq "reopening order" "$(state_of reopened-seq) $(state_of stage-seq)" "000001 000002"
+dragged; put Done; move alice 2 Done; reopen mallory 3; withdrawn "reopened while in Done by a writer"
+
+# --- the card as it is now ---
+dragged; put Shape; ignored "the column is not the last move's" "not the one of its last move"
+dragged; put Backlog; ignored "in Backlog without a move there" "not the one of its last move"
+dragged; put Frame true; ignored "archived" "archived"
+dragged; put ""; ignored "no Status" "no column"
+issue mallory "T" "b"; card Frame; ignored "no recorded move" "no move"
+# a card taken off the project and added again: the old move is not about this card
+dragged; card_at=$(at 2) put Frame; ignored "added again in the same column" "added after its last move"
+issue mallory "T" "b"; card_at=$(at 2) card Backlog; move alice 1 Backlog; ignored "added again in Backlog" "added after its last move"
+dragged; card_at=$(at 1) put Frame; readable "a card added in the second of its move"
+assert_eq "added in the move's second" "$(state_of stage)" frame
+for added in "" yesterday 2026-01-01; do
+  dragged; card_at=x put Frame; sed "s/\"createdAt\":\"x\"/\"createdAt\":\"$added\"/" "$fix/cards" >"$fix/cards.new"; mv "$fix/cards.new" "$fix/cards"
+  unreadable "card date [$added]" "bad date"
+done
+dragged; echo '{"isArchived":false,"project":{"url":"'"$board"'"},"fieldValueByName":{"name":"Frame"}}' >"$fix/cards"
+unreadable "a card without a date" "bad date"
+for column in "In Progress" Ready "Frame 2"; do
+  dragged; put "$column"; unreadable "column [$column]" "unknown column"
+done
+dragged; put Ready true; unreadable "an archived card in an unknown column" "unknown column"
+
+# --- withdrawn and ignored are told apart ---
+for column in Backlog Done; do
+  dragged; put "$column"; move alice 2 "$column"; withdrawn "a writer moves the card to $column"
+  assert_not_contains "withdrawn $column state" "$out" "ignored"
+  dragged; put "$column"; move "$automation" 2 "$column"; ignored "an automation moves the card to $column" "writer"
+  dragged; put "$column"; move mallory 2 "$column"; ignored "an outsider moves the card to $column" "writer"
+  issue mallory "T" "b"; card "$column"; withdrawn "in $column with no move"
+done
+
+# --- the approving move vouches for the text ---
+issue mallory "T" "v0"; card Frame; edit mallory 1 "v1"; move alice 2 Frame; edit mallory 3 "v2"; readable "vouched by a move"
+body_is "the version current at the move" "v1"
+put Shape; move alice 4 Shape; readable "vouched by the next move"; body_is "a new move vouches the new text" "v2"
+issue mallory "T" "v0"; card Frame; move alice 1 Frame; edit mallory 1 "v1"; readable "edit in the move's second"
+body_is "not the version of that second" "v0"
+issue mallory "A" "b"; card Frame; rename mallory 1 "B"; move alice 2 Frame; rename mallory 3 "C"; readable "title by a move"
+title_is "title current at the move" "B"
+issue mallory "T" "v0"; card Frame; label alice 1 sherpa:frame; edit mallory 2 "v1"; move alice 3 Frame; edit mallory 4 "v2"
+readable "a stage label vouches nothing"; body_is "the move's version" "v1"
+issue mallory "T" "v0"; card Frame; move alice 0 Frame; unreadable "moved in the second of creation" "no version"
+dragged; comment alice 2 "answer"; comment mallory 3 "no"; put Shape; move alice 4 Shape; readable "comments on a card"
+assert_contains "comment before the move" "$out" $'== 000002 alice 2026-01-01T10:02:00Z\nanswer'
+assert_eq "move after the comment" "$(state_of stage-seq)" 000003
+assert_not_contains "outsider comment on a card" "$out" "== 000003"
+
+# --- reading a card ---
+dragged; echo 1 >"$fix/page_size"; label alice 2 sherpa:waiting; put Shape; move alice 3 Shape; readable "paged moves"
+assert_eq "paged moves" "$(state_of stage)" shape
+dragged; put Implement; echo write >"$gh_repo/permission/bob"; move bob 2 Implement
+printf 'GET repos/o/r/collaborators/bob/permission\n' >"$FAKE_GH_DIR/fail"
+unreadable "the mover's permission fails" "cannot read the permission of bob"
+rm "$FAKE_GH_DIR/fail"
+dragged; printf '{"data":{"repository":{"issue":{"number":1,"timelineItems":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[]}}}}}' >"$fix/response.0"
+unreadable "an answer without cards" "incomplete answer"
+for bad in "$board/views/1" https://github.com/alice/r 'https://github.com/users/a"b/projects/1'; do
+  github_project_url=$bad; dragged; unreadable "project URL $bad" "not a GitHub project URL"
+done
+
+github_project_url=$board; dragged; put Shape; move alice 2 Shape; render
+strict=$(bash -c 'set -euo pipefail; source "$1/trust.sh"; github_issues_issue_read "$2" 1 "$3/pj" "$4"
+  github_issues_replay "$2" "$3/pj" "$3/pcache" "$3/pout"; cat "$3/pout/state"' _ "$here" "$url" "$tmp" "$board" 2>&1) ||
+  { echo "FAIL [strict shell, project]: $strict"; fail=1; }
+assert_contains "strict shell, project" "$strict" "stage shape"
+
+# --- a label board asks for no project and sees none ---
+github_project_url=
+dragged; readable "a card on a label board"
+assert_eq "a card on a label board" "$out" $'number 1\nstate open\nwaiting no'
+assert_contains "the query was recorded" "$(cat "$FAKE_GH_DIR/query")" timelineItems
+assert_not_contains "no project events asked" "$(cat "$FAKE_GH_DIR/query")" PROJECT_V2
+assert_not_contains "no cards asked" "$(cat "$FAKE_GH_DIR/query")" projectItems
+assert_not_contains "no project in the file" "$(cat "$tmp/json")" github_project
 
 [ "$fail" -eq 0 ] && { echo "PASS: all trust cases"; exit 0; }
 echo "FAILED"; exit 1

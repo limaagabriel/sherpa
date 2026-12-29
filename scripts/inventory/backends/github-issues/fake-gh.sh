@@ -10,7 +10,9 @@
 #     DELETE .../issues/<n>/labels/<label>; PATCH .../issues/<n>, state=closed. They change the
 #     issue's files below: a new label or a removed one appends its timeline event by `login`.
 #   gh api [--hostname <host>] graphql -f query='query...' -f owner=<o> -f name=<r> -F number=<n>
-#     [-f after=<cursor>]                   one issue with one page of its timeline
+#     [-f after=<cursor>]                   one issue with one page of its timeline. Card moves are
+#                                           in it, and projectItems in the issue, only when the
+#                                           query asks for them
 # Input:  state under FAKE_GH_DIR:
 #   hosts                                   the hosts gh is logged in to, one per line
 #   login                                   the logged-in account
@@ -24,6 +26,8 @@
 #   repos/<owner>/<repo>/issues/<n>/issue.json  the issue's GraphQL fields except timelineItems,
 #                                           one JSON object
 #   repos/<owner>/<repo>/issues/<n>/timeline    one GraphQL timeline node per line, oldest first
+#   repos/<owner>/<repo>/issues/<n>/cards       one GraphQL projectItems node per line: the issue's
+#                                           cards on GitHub projects (no file = none)
 #   repos/<owner>/<repo>/issues/<n>/page_size   timeline nodes per page (default 100)
 #   repos/<owner>/<repo>/issues/<n>/response.<offset>  printed as the answer for the page that
 #                                           starts after <offset> nodes, instead of the built one
@@ -38,6 +42,7 @@
 # Output: response JSON on stdout, shaped like GitHub's; a list without --paginate is one page of
 #   per_page items (30 by default, at most 100). Every call that is not a GET or a GraphQL query is
 #   appended to FAKE_GH_DIR/writes.log as "<METHOD> <path> <key>=<value> ..." before it can fail.
+#   FAKE_GH_DIR/query holds the text of the last GraphQL query.
 # Exit:   0; 1 for an error response (body on stdout, "gh: <message> (HTTP <status>)" on stderr, as
 #   gh does), a host that is not logged in, or a call this fake does not know.
 set -euo pipefail
@@ -137,13 +142,28 @@ if [ "$path" = graphql ]; then
     exit 1
   fi
   [ ! -f "$issue/response.$offset" ] || { cat "$issue/response.$offset"; exit 0; }
+  asked=$(field query)
+  printf '%s\n' "$asked" >"$state/query"
+  nodes=$(cat "$issue/timeline")
+  [[ $asked == *PROJECT_V2_ITEM_STATUS_CHANGED_EVENT* ]] ||
+    nodes=$(grep -v '"__typename":"ProjectV2ItemStatusChangedEvent"' <<<"$nodes" || true)
   size=$(cat "$issue/page_size" 2>/dev/null || echo 100)
-  total=$(wc -l <"$issue/timeline")
+  total=0
+  [ -z "$nodes" ] || total=$(wc -l <<<"$nodes")
   more=false; [ "$total" -le $((offset + size)) ] || more=true
   head=$(cat "$issue/issue.json")
+  head=${head%\}}
+  if [[ $asked == *projectItems* ]]; then
+    cards=0
+    [ ! -f "$issue/cards" ] || cards=$(wc -l <"$issue/cards")
+    next=false; [ "$cards" -le 100 ] || next=true
+    head+=",\"projectItems\":{\"pageInfo\":{\"hasNextPage\":$next},\"nodes\":["
+    [ ! -f "$issue/cards" ] || head+=$(head -n 100 "$issue/cards" | paste -sd, -)
+    head+=']}'
+  fi
   printf '{"data":{"repository":{"issue":%s,"timelineItems":{"pageInfo":{"hasNextPage":%s,"endCursor":"c%s"},"nodes":[' \
-    "${head%\}}" "$more" "$((offset + size))"
-  sed -n "$((offset + 1)),$((offset + size))p" "$issue/timeline" | paste -sd, - | tr -d '\n'
+    "$head" "$more" "$((offset + size))"
+  sed -n "$((offset + 1)),$((offset + size))p" <<<"$nodes" | paste -sd, - | tr -d '\n'
   printf ']}}}}}'
   exit 0
 fi
