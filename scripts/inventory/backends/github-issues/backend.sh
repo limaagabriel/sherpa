@@ -112,7 +112,7 @@ _github_issues_notice_run() { tr 0123456789abcdef 123456789abcdef0 <<<"$1"; } # 
 # Settles a run of ours that never finished; 1 when it has to be tried again, with the caller's
 # reason set.
 _github_issues_recover() { # <record>
-  local record=$1 id=${1##*/} dir url prefix n sha pgid stage notice run file why lost= rc=0
+  local record=$1 id=${1##*/} dir url prefix github_project_url n sha pgid stage notice run file why lost= rc=0
   _github_issues_fetch_project "$BACKEND_PROJECT"
   # a record from the issues repo the settings named before is left alone
   [[ $id == "$prefix"* ]] || return 0
@@ -172,7 +172,7 @@ backend_refresh() {
 }
 
 backend_begin() {  # <id> <stage>
-  local id=$1 stage=$2 dir url prefix n
+  local id=$1 stage=$2 dir url prefix github_project_url n
   _github_issues_held_head= _github_issues_held_fail=
   _github_issues_held_running= _github_issues_held_finishing=
   _github_issues_fetch_project "$BACKEND_PROJECT"

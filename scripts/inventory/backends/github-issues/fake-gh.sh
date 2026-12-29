@@ -13,6 +13,11 @@
 #     [-f after=<cursor>]                   one issue with one page of its timeline. Card moves are
 #                                           in it, and projectItems in the issue, only when the
 #                                           query asks for them
+#   gh api [--hostname <host>] graphql -f query='...owner:user|organization(...){projectV2(...'
+#     -f owner=<o> -F number=<n> [-f after=<cursor>]
+#                                           a project's Status field, or its cards: one page of 100,
+#                                           none for first:0. Archived cards are counted and listed
+#                                           only with archivedStates:[ARCHIVED,NOT_ARCHIVED]
 # Input:  state under FAKE_GH_DIR:
 #   hosts                                   the hosts gh is logged in to, one per line
 #   login                                   the logged-in account
@@ -33,6 +38,13 @@
 #                                           starts after <offset> nodes, instead of the built one
 #   repos/<owner>/<repo>/issues/<n>/labels      the labels it carries now, one per line. The issue is
 #                                           listed while issue.json says OPEN and one matches
+#   projects/users|orgs/<owner>/<n>/        the project exists when the folder does
+#   projects/.../columns                    one Status column name per line (no file = no field)
+#   projects/.../items                      one GraphQL items node per line, in board order
+#   projects/.../page_size                  cards per page (default 100)
+#   projects/.../response.<offset>          printed as the answer for the page of cards that starts
+#                                           after <offset> cards, instead of the built one
+#   no_project_scope                        exists: project queries fail as without read:project
 #   repos/<owner>/<repo>/issues/<n>/pull_request  exists: the listed item is a pull request
 #   fail                                    lines "<METHOD> <path glob> [how]": such a call gets
 #                                           HTTP 502; how = silent: exits 1 printing nothing;
@@ -133,6 +145,49 @@ fi
 
 if [ "$path" = graphql ]; then
   [ "$query" -eq 1 ] || die "unsupported: graphql mutation"
+  asked=$(field query)
+  if [[ $asked == *'projectV2('* ]]; then
+    printf '%s\n' "$asked" >"$state/query"
+    kind=users; [[ $asked != *'owner:organization('* ]] || kind=orgs
+    github_project=$state/projects/$kind/$(field owner)/$(field number)
+    if [ -f "$state/no_project_scope" ]; then
+      why="Your token has not been granted the required scopes to execute this query. The 'projectV2' field requires one of the following scopes: ['read:project']."
+      printf '{"errors":[{"type":"INSUFFICIENT_SCOPES","message":%s}]}' "$(json "$why")"
+      echo "gh: $why" >&2
+      exit 1
+    fi
+    if [ ! -d "$github_project" ]; then
+      why="Could not resolve to a ProjectV2 with the number $(field number)."
+      printf '{"data":{"owner":{"projectV2":null}},"errors":[{"type":"NOT_FOUND","message":%s}]}' "$(json "$why")"
+      echo "gh: $why" >&2
+      exit 1
+    fi
+    if [[ $asked == *'field(name:"Status")'* ]]; then
+      answer=null
+      if [ -f "$github_project/columns" ]; then
+        sep= answer='{"__typename":"ProjectV2SingleSelectField","options":['
+        while IFS= read -r l; do answer+="$sep{\"name\":$(json "$l")}"; sep=,; done <"$github_project/columns"
+        answer+=']}'
+      fi
+      printf '{"data":{"owner":{"projectV2":{"field":%s}}}}' "$answer"
+      exit 0
+    fi
+    after=$(field after); offset=${after#c}; offset=${offset:-0}
+    [ ! -f "$github_project/response.$offset" ] || { cat "$github_project/response.$offset"; exit 0; }
+    nodes=$(cat "$github_project/items" 2>/dev/null || true)
+    [[ $asked == *'archivedStates:[ARCHIVED,NOT_ARCHIVED]'* ]] ||
+      nodes=$(grep -v '"isArchived":true' <<<"$nodes" || true)
+    size=$(cat "$github_project/page_size" 2>/dev/null || echo 100)
+    [[ $asked != *'items(first:0,'* ]] || size=0
+    total=0
+    [ -z "$nodes" ] || total=$(wc -l <<<"$nodes")
+    more=false; [ "$total" -le $((offset + size)) ] || more=true
+    printf '{"data":{"owner":{"projectV2":{"items":{"totalCount":%s,"pageInfo":{"hasNextPage":%s,"endCursor":"c%s"},"nodes":[' \
+      "$total" "$more" "$((offset + size))"
+    [ "$size" -eq 0 ] || sed -n "$((offset + 1)),$((offset + size))p" <<<"$nodes" | paste -sd, - | tr -d '\n'
+    printf ']}}}}}'
+    exit 0
+  fi
   repo=$state/repos/$(field owner)/$(field name) n=$(field number) after=$(field after)
   offset=${after#c}; offset=${offset:-0}
   issue=$repo/issues/$n
@@ -142,7 +197,6 @@ if [ "$path" = graphql ]; then
     exit 1
   fi
   [ ! -f "$issue/response.$offset" ] || { cat "$issue/response.$offset"; exit 0; }
-  asked=$(field query)
   printf '%s\n' "$asked" >"$state/query"
   nodes=$(cat "$issue/timeline")
   [[ $asked == *PROJECT_V2_ITEM_STATUS_CHANGED_EVENT* ]] ||

@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # Usage: source scripts/inventory/backend.sh
 #   backend_load <project>
+# Names: <project>, BACKEND_PROJECT and `project` in this code mean sherpa's own board (its folder in
+# the inventory). A GitHub Projects board is always `github_project` (BACKEND_GITHUB_PROJECT_URL).
 # Picks where a board is stored: sources backends/<backend.type>/backend.sh, which defines the five
 # backend_* functions below. run.sh calls them without knowing the type.
 # Input:  scripts/lib/inventory.sh already sourced; <inventory_dir>/<project>/settings.yaml (see
 #   settings_backend there).
-# Output: none. Sets BACKEND_PROJECT, BACKEND_DIR (the project folder), BACKEND_TYPE and
-#   BACKEND_REPOSITORY.
+# Output: none. Sets BACKEND_PROJECT, BACKEND_DIR (the project folder), BACKEND_TYPE,
+#   BACKEND_REPOSITORY and BACKEND_GITHUB_PROJECT_URL.
 # Exit:   0 loaded; 1 with the reason in BACKEND_ERR: settings_backend refused the file, or the type
 #   has no backend.sh. Nothing is written. A backend.sh is sourced from inside backend_load, so a
 #   top-level `declare` or `local` in it (or in what it sources) stays local: use `declare -g`.

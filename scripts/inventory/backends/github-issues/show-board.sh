@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Usage: show-board.sh <project>   (`sherpa board` on a GitHub board)
 # Prints the board as GitHub has it now. It only reads GitHub: no label, comment, claim or recovery.
-# Input:  <inventory_dir>/<project>/settings.yaml with backend.type github-issues. Needs gh, git, yq.
+# Input:  <inventory_dir>/<project>/settings.yaml with backend.type github-issues or github-projects.
+#   Needs gh (for a project with the read:project scope), git, yq.
 # Output: build-board.sh's board on stdout, built from copies fetched into a temporary config folder
 #   that is removed at the end. Of the project folder only settings.yaml is read, and nothing in it
 #   is written. Issues that are left out are named on stderr.

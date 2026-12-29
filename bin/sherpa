@@ -14,8 +14,8 @@
 #   integer, default 300); --once makes one pass. First it checks the project with build-board.sh
 #   (which also refreshes board.md) and says "sherpa: looping <name> (<project>)" on stderr (name =
 #   the board's "# " heading). board runs inventory/build-board.sh <project> and prints the board;
-#   on a GitHub board it runs show-board.sh of that backend, which reads GitHub and writes nothing in
-#   the project folder. release runs release-claim.sh of the same backend.
+#   on a GitHub board (any backend but local) it runs show-board.sh, which reads GitHub and writes
+#   nothing in the project folder. release runs release-claim.sh of the same backend.
 # Exit:   init, board and release: the script's own code (board also 1 when a settings.yaml that names
 #   another backend than local cannot be used). loop: a pass exiting 0 or 1 keeps it going; 2
 #   stops with 2; 3 prints "another loop holds <project>" and stops with 3; with --once it exits
@@ -82,7 +82,7 @@ case $cmd in
     source "$root/scripts/lib/inventory.sh"
     conf=$(inventory_dir)/$1/settings.yaml
     if settings_backend "$conf"; then
-      [ "$BACKEND_TYPE" != github-issues ] ||
+      [ "$BACKEND_TYPE" = local ] ||
         exec bash "$scripts/inventory/backends/github-issues/show-board.sh" "$1"
     elif grep -q '^backend:' "$conf" 2>/dev/null && ! grep -q '^ *type: *local' "$conf"; then
       # it may be a GitHub board, and the copies the loop left are old data

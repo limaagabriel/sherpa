@@ -4,6 +4,7 @@
 #   worktree of --repository (else $PWD). <project>, the board's ID, defaults to that folder's name.
 #   --backend is local (default) or github-issues; --backend-repository is the https URL of the
 #   GitHub repository holding the issues, required for github-issues and refused for local.
+#   github-projects is refused, as a flag and in an existing settings.yaml: init cannot set it up yet.
 # Output: creates <inventory_dir>/<project>/ and its six stage folders if missing, writes
 #   settings.yaml ONLY when absent (name, backend, repository, worktree.pattern, tools), builds
 #   board.md, prints the project dir. An existing board keeps its settings: a flag that differs from
@@ -18,6 +19,7 @@ source "$here/../lib/inventory.sh"
 
 usage() { echo "usage: ensure-board.sh [<project>] [--repository <path>] [--backend <type>] [--backend-repository <url>]" >&2; exit 2; }
 die() { echo "ensure-board: $*" >&2; exit 1; }
+no_github_projects="sherpa init cannot set up a github-projects board yet"
 project= repository_arg= have_project=0 type_arg= url_arg= have_type=0 have_url=0
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -31,7 +33,11 @@ done
 
 # a value is not echoed back: a URL may hold a token
 if [ "$have_type" -eq 1 ]; then
-  case $type_arg in local | github-issues) ;; *) die "unknown --backend (use local or github-issues)" ;; esac
+  case $type_arg in
+    local | github-issues) ;;
+    github-projects) die "$no_github_projects" ;;
+    *) die "unknown --backend (use local or github-issues)" ;;
+  esac
 fi
 if [ "$have_url" -eq 1 ]; then
   settings_repository_url "$url_arg" || die "--backend-repository: $BACKEND_ERR"
@@ -110,6 +116,7 @@ else
 fi
 
 settings_backend "$conf" || die "$BACKEND_ERR"
+[ "$BACKEND_TYPE" != github-projects ] || die "$no_github_projects"
 [ "$have_type" -eq 0 ] || [ "$type_arg" = "$BACKEND_TYPE" ] ||
   die "--backend $type_arg differs from this board's backend, $BACKEND_TYPE (settings.yaml is never rewritten)"
 if [ "$have_url" -eq 1 ]; then

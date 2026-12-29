@@ -172,6 +172,56 @@ case_board() {
   assert_eq "board: temp removed" "$(ls -A "$C/tmp")" ""
 }
 
+# a GitHub project board: `board` reads GitHub too, so old copies never pass for the board
+case_github-project-board() {
+  local board=https://github.invalid/users/alice/projects/4 n column before
+  local github_project=$FAKE_GH_DIR/projects/users/alice/4
+  mkdir -p "$github_project"
+  printf '%s\n' Backlog Frame Shape Implement Analyze Done >"$github_project/columns"
+  sed -i.bak "s|type: github-issues|type: github-projects\\
+  project: $board|" "$P/settings.yaml"
+  rm "$P/settings.yaml.bak"
+  for n in 1 2; do
+    column=Shape; [ "$n" = 1 ] || column=Backlog
+    issue "$n"
+    _event ProjectV2ItemStatusChangedEvent "$(_by alice),\"status\":\"$column\",\"project\":{\"url\":\"$board\"}"
+    printf '{"createdAt":"2026-01-01T10:00:00Z","isArchived":false,"project":{"url":"%s"},"fieldValueByName":{"name":"%s"}}\n' \
+      "$board" "$column" >"$gh/issues/$n/cards"
+    printf '{"type":"ISSUE","isArchived":false,"fieldValueByName":{"name":"%s"},"content":{"number":%s,"state":"OPEN","repository":{"nameWithOwner":"o/r"}}}\n' \
+      "$column" "$n" >>"$github_project/items"
+  done
+  printf '# Stale\n' >"$P/frame/sherpa-o-r-9.md"
+  echo "the old board" >"$P/board.md"
+  before=$(snapshot)
+
+  run A board p
+  assert_exit "project board: exit" "$rc" 0
+  assert_eq "project board: quiet" "$err" ""
+  assert_eq "project board: queued" "$(group "$out" "Queued for agent")" "1 "
+  assert_contains "project board: the card's stage" "$out" "shape/sherpa-o-r-1.md"
+  assert_not_contains "project board: no old copy" "$out" "Stale"
+  assert_not_contains "project board: no old board" "$out" "the old board"
+
+  # the loop cannot run this type yet
+  run A loop p --once
+  assert_exit "project loop: exit" "$rc" 2
+  assert_contains "project loop: reason" "$err" "backend type 'github-projects' has no backend.sh"
+  assert_eq "project loop: no run" "$(cat "$C/runs")" ""
+
+  echo "the old board" >"$P/board.md"; before=$(snapshot)
+  printf '%s\n' Backlog Framing Shape Implement Analyze Done >"$github_project/columns"
+  run A board p
+  refused "project column" "no board to show: the project $board lacks the Status column(s): Frame"
+
+  sed -i.bak 's|projects/4$|projects/4/views/1|' "$P/settings.yaml"; rm "$P/settings.yaml.bak"
+  run A board p
+  refused "project view URL" "backend.project: takes the project's URL without a view"
+  sed -i.bak 's|/views/1$||' "$P/settings.yaml"; rm "$P/settings.yaml.bak"
+
+  assert_eq "project board: project folder" "$(snapshot)" "$before"
+  assert_eq "project board: no write" "$(writes)" ""
+}
+
 case_unreachable() {
   issue 1 sherpa:frame; claim 1
   echo "the old board" >"$P/board.md"
@@ -541,7 +591,7 @@ EOF
   assert_eq "late: claims" "$(claims)" ""
 }
 
-CASES=(board unreachable leftout local bad release live posted recovered closed unreadable halfposted
+CASES=(board github-project-board unreachable leftout local bad release live posted recovered closed unreadable halfposted
   taken late
   fail:1 fail:2 fail:3 fail:4 fail:5 fail:6)
 

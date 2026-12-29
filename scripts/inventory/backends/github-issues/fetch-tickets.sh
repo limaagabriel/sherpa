@@ -5,12 +5,18 @@
 #   github_issues_is_queued <project> <n> <stage>
 # Writes GitHub issues as ordinary ticket files, so ticket_state, the board and the agents read them
 # like local ones. The issue stays the source: each fetch replaces the copy.
-# Input:  <inventory_dir>/<project>/settings.yaml with backend.type github-issues. Needs gh, git and
-#   yq. Open issues are listed by the stage labels they carry NOW, while the stage comes from
-#   writers' label events (trust.sh). So a Triage user can hide an issue by stripping its stage
-#   label, but can never advance one.
-# Output: <project dir>/<stage>/sherpa-<owner>-<repo>-<n>.md (lowercase), one per set stage label,
-#   so two labels give two copies, which ticket_state calls bad. A copy holds:
+# Input:  <inventory_dir>/<project>/settings.yaml with backend.type github-issues or github-projects.
+#   Needs gh, git and yq. On a label board (github-issues) open issues are listed by the stage labels
+#   they carry NOW, while the stage comes from writers' label events (trust.sh). So a Triage user can
+#   hide an issue by stripping its stage label, but can never advance one. On a GitHub project board
+#   (github-projects) they are listed by the column their card is in now (read-project.sh; gh needs
+#   the read:project scope), and the stage comes from a writer's move of the card. Only cards of
+#   backend.repository are kept (case ignored): the board is still single-repository. One line on
+#   stderr counts the open issues skipped for that, if any.
+# Output: <project dir>/<stage>/sherpa-<owner>-<repo>-<n>.md (lowercase), one per set stage label
+#   (on a project: for the card's column), so two labels give two copies, which ticket_state calls
+#   bad. An issue whose card does not count (`ignored` in trust.sh) gets no copy and is named on
+#   stderr with its column and the way out. A copy holds:
 #     front matter  code: "<commit>", the last one a result records; parked: <stage> and
 #                   actionNeeded only while the issue waits: the newest result's action when that
 #                   result came after the last stage label and before the waiting, else decision
@@ -32,8 +38,8 @@
 #   CR LF and a lone CR read as LF, so a writer sends LF only. A part without this heading or a
 #   closing marker is missing. The newest complete run per section wins. A comment with any other
 #   first line is an answer.
-# Exit:   fetch_all: 0; 1 the issue list or the claims could not be read, or a copy could not be
-#   written, and then no copy is left. An unreadable issue, or one whose newest run of an EARLIER
+# Exit:   fetch_all: 0; 1 the issue list (on a project: any part of its cards or columns) or the
+#   claims could not be read, or a copy could not be written, and then no copy is left. An unreadable issue, or one whose newest run of an EARLIER
 #   stage misses a part, is left out with a message on stderr. fetch_one: 0, with no copy when the
 #   issue is closed or opted out; 1 it could not be read, and its copy is removed. It lists the ID
 #   in `claimed` while anyone holds it, the caller too. is_queued: 0 the issue still waits for a run
@@ -45,19 +51,36 @@ _github_issues_fetch_here=$(dirname "${BASH_SOURCE[0]}")
 source "$_github_issues_fetch_here/../../../lib/inventory.sh"
 source "$_github_issues_fetch_here/claim.sh"
 source "$_github_issues_fetch_here/trust.sh"
+source "$_github_issues_fetch_here/read-project.sh"
 
-_github_issues_fetch_project() { # <project>: sets the caller's dir, url and prefix (the ID without <n>)
+# <project>: sets the caller's dir, url, prefix (the ID without <n>) and github_project_url (the URL of
+# the board's GitHub project, empty on a label board)
+_github_issues_fetch_project() {
   dir=$(inventory_dir)/$1
   valid_id "$1" && [ -d "$dir" ] || { echo "github-issues: unknown project: $1" >&2; return 1; }
   settings_backend "$dir/settings.yaml" || { echo "github-issues: $BACKEND_ERR" >&2; return 1; }
-  [ "$BACKEND_TYPE" = github-issues ] || { echo "github-issues: not a GitHub board: $1" >&2; return 1; }
-  url=$BACKEND_REPOSITORY
+  case $BACKEND_TYPE in
+    github-issues | github-projects) ;;
+    *) echo "github-issues: not a GitHub board: $1" >&2; return 1 ;;
+  esac
+  url=$BACKEND_REPOSITORY github_project_url=$BACKEND_GITHUB_PROJECT_URL
   prefix=${url#https://*/}; prefix=sherpa-${prefix%/*}-${prefix#*/}-; prefix=${prefix,,}
 }
 
-_github_issues_fetch_numbers() { # <repository-url>: the open issues that carry a stage label
+# <repository-url>: the open issues that carry a stage label, or, when the caller's github_project_url
+# is set, whose card is in a stage column of that project
+_github_issues_fetch_numbers() {
   local url=$1 host slug stage out found=
   host=${url#https://}; host=${host%%/*}; slug=${url#https://*/}
+  if [ -n "$github_project_url" ]; then
+    out=$(github_project_issues "$github_project_url") || return 1
+    # GitHub answers with the new name of a renamed repository, so say what was left out
+    found=$(awk -v slug="${slug,,}" 'NF && tolower($1) != slug { n++ } END { print n + 0 }' <<<"$out")
+    [ "$found" -eq 0 ] || echo "github-issues: skipped $found card(s) of repositories other than $slug;" \
+      "if it was renamed or transferred, update backend.repository in settings.yaml" >&2
+    awk -v slug="${slug,,}" 'tolower($1) == slug { print $2 }' <<<"$out" | sort -n -u
+    return
+  fi
   for stage in "${LAYERS[@]}"; do
     # REST lists pull requests too
     out=$(gh api --hostname "$host" --paginate "repos/$slug/issues?state=open&labels=sherpa:$stage&per_page=100") &&
@@ -135,12 +158,13 @@ _github_issues_fetch_text() {
   done
 }
 
-# Writes <work-dir>/new/<stage>/<id>.md for each set stage label of one issue; nothing when it is
-# closed or not a ticket. <work-dir> serves one pass: it keeps the permission answers.
+# Writes <work-dir>/new/<stage>/<id>.md for each set stage of one issue; nothing when it is closed or
+# not a ticket. <work-dir> serves one pass: it keeps the permission answers. Reads the caller's
+# github_project_url.
 _github_issues_fetch_build() { # <repository-url> <n> <work-dir> <id>
   local url=$1 n=$2 work=$3 id=$4 out=$3/issue-$2
-  local key value state= waiting=no stage_seq=0 waiting_seq=0 stages=()
-  github_issues_issue_read "$url" "$n" "$work/$n.json" &&
+  local key value state= waiting=no stage_seq=0 waiting_seq=0 stages=() ignored=
+  github_issues_issue_read "$url" "$n" "$work/$n.json" "$github_project_url" &&
     github_issues_replay "$url" "$work/$n.json" "$work/cache" "$out" || return 1
   while read -r key value; do
     case $key in
@@ -149,8 +173,10 @@ _github_issues_fetch_build() { # <repository-url> <n> <work-dir> <id>
       waiting) waiting=$value ;;
       stage-seq) stage_seq=$((10#$value)) ;;
       waiting-seq) waiting_seq=$((10#$value)) ;;
+      ignored) ignored=$value ;;
     esac
   done <"$out/state"
+  [ "$state" != open ] || [ -z "$ignored" ] || _github_issues_fetch_ignored "$n" "$work/$n.json" "$ignored"
   [ "$state" = open ] && [ ${#stages[@]} -gt 0 ] || return 0
 
   local file line s run i k seq sec runs=() answers=()
@@ -201,6 +227,19 @@ _github_issues_fetch_build() { # <repository-url> <n> <work-dir> <id>
       cat "$out/text"
     } >"$work/new/$stage/$id.md" || return 1
   done
+}
+
+# Names an issue whose card does not count. Reads the caller's github_project_url.
+_github_issues_fetch_ignored() { # <n> <issue json> <reason>
+  local column
+  column=$(U=${github_project_url,,} yq -p=json -oy '.issue.projectItems.nodes[] |
+      select(((.project.url // "") | downcase) == strenv(U)) | .fieldValueByName.name // ""' "$2" 2>/dev/null) ||
+    column=
+  if [ -n "$column" ]; then
+    echo "github-issues: issue #$1 is ignored in the column $column: $3; move the card out of $column and back in" >&2
+  else
+    echo "github-issues: issue #$1 is ignored: $3; move its card out of its column and back in" >&2
+  fi
 }
 
 _github_issues_fetch_remove() { # <project dir> <ID>: its copies in every folder
