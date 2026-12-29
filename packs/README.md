@@ -1,5 +1,17 @@
 # Project packs — extending the workflow engine
 
+For: anyone who adds their own rules to sherpa. Where do the files go, and what does each one do?
+
+- [Where configs live](#where-configs-live)
+- [The `project.yaml` schema](#the-projectyaml-schema)
+- [Convention files](#convention-files-next-to-projectyaml)
+- [Guardrails](#guardrails)
+- [Pack skills](#pack-skills)
+- [How subagents get it](#how-subagents-get-it)
+- [Shared pack](#shared-pack)
+- [Make a pack](#make-a-pack)
+- [State](#state)
+
 The engine is project-agnostic. A **project pack** layers project-specific
 knowledge on top of it — without the engine knowing anything about your project.
 
@@ -26,60 +38,69 @@ detect: case "$CWD" in */my-project*) exit 0 ;; *) exit 1 ;; esac
 ## Convention files (next to `project.yaml`)
 
 - `session.md` — bootstrap rules, injected at session start under a
-  `PROJECT SESSION RULES` line. Soft-capped at 4 KB — keep it short.
+  `PROJECT SESSION RULES` line. Cut off after 4 KB — keep it short.
 - `context.md` — forwarded to every subagent.
 - `frame/context.md`, `shape/context.md`, `implement/context.md`, `analyze/context.md` — appended
   for that layer's subagents only.
-
-- `guardrails.yaml` — checks sherpa runs for you, per phase:
-
-  ```yaml
-  guardrails:
-    - {name: lint, run: "npx eslint .", when: step}     # shell command, one line
-    - {name: review, skill: analyze, args: "--fast", when: end}
-  ```
-
-  Each entry has a `name` and exactly one of `run` (a shell command) or `skill`
-  (a skill name, optional `args`). `when` is `step` (after each step), `end` (at the
-  end of the run) or `both` (the default).
-  `bash scripts/guardrails/list.sh <configPath> <step|end> [run|skill]` prints the
-  entries as `name<TAB>kind<TAB>value`; `bash scripts/guardrails/run.sh <configPath> <step|end>`
-  runs the `run` entries via `bash -c` in the current directory and prints
-  `GUARDRAIL <name>: pass|fail` (plus the last 20 output lines on a failure). Exit
-  codes: `0` all passed or nothing to do (no file, or `configPath` is `none`);
-  `1` (runner only) a guardrail failed; `2` cannot run (usage error, unknown phase,
-  `yq` missing while the file exists, malformed YAML, an entry without `name`, or
-  with both or neither of `run`/`skill`). Multi-line values are rejected (exit 2).
-  - A `run` command in an `end` or `both` guardrail must only check, never modify files
-    (`eslint`, not `eslint --fix`). A `when: step` guardrail may rewrite the step's own
-    uncommitted files (e.g. a formatter, `eslint --fix`); those edits are committed with the step.
-    A `run` command runs with your permissions and is not sandboxed — same trust as `detect`.
-  - A `skill` guardrail must be report-only and non-interactive. The driver judges it
-    from the skill's report, so it is not deterministic.
-
-- `skills/<name>/SKILL.md` — a pack skill, run with `/invoke <name> [args]`. Companion files
-  (scripts, templates) live in the same `skills/<name>/` folder; relative paths in the skill
-  resolve there.
-  - The `SessionStart` hook prints a `PACK SKILLS` index: one line per skill, with the
-    description cut to its first sentence (max 150 chars). Whole entries only, the block is
-    ≤ 2 KB, and any leftovers become `(N more — /invoke with no args lists all)`.
-  - Give each skill a one-line `description:` in its frontmatter. A folded or multi-line
-    value (`>`, `|`) shows an empty description; the skill is still listed by name.
-  - A project pack skill overrides a shared one with the same folder name.
-  - `/invoke` resolves the first argument in this order, first match wins: if it contains `/`
-    or ends in `.md` and the file exists, that file; else a pack skill; else a native skill;
-    else it prints the list.
-  - `allowed-tools` is advisory only; nothing enforces it.
-  - A skill runs with your permissions and is not sandboxed — same trust as `detect`.
-  - A guardrail `skill:` entry may name a pack skill.
+- `guardrails.yaml` — checks sherpa runs for you. See [Guardrails](#guardrails).
+- `skills/<name>/SKILL.md` — a pack skill. See [Pack skills](#pack-skills).
 
 Any `context.md` may just tell the reader to Read another file.
+
+## Guardrails
+
+`guardrails.yaml`, next to `project.yaml`, lists checks sherpa runs for you, per phase:
+
+```yaml
+guardrails:
+  - {name: lint, run: "npx eslint .", when: step}     # shell command, one line
+  - {name: review, skill: analyze, args: "--fast", when: end}
+```
+
+Each entry has a `name` and exactly one of `run` (a shell command) or `skill`
+(a skill name, optional `args`). `when` is `step` (after each step), `end` (at the
+end of the run) or `both` (the default).
+`bash scripts/guardrails/list.sh <configPath> <step|end> [run|skill]` prints the
+entries as `name<TAB>kind<TAB>value`; `bash scripts/guardrails/run.sh <configPath> <step|end>`
+runs the `run` entries via `bash -c` in the current directory and prints
+`GUARDRAIL <name>: pass|fail` (plus the last 20 output lines on a failure). Exit
+codes: `0` all passed or nothing to do (no file, or `configPath` is `none`);
+`1` (runner only) a guardrail failed; `2` cannot run (usage error, unknown phase,
+`yq` missing while the file exists, malformed YAML, an entry without `name`, or
+with both or neither of `run`/`skill`). Multi-line values are rejected (exit 2).
+- A `run` command in an `end` or `both` guardrail must only check, never modify files
+  (`eslint`, not `eslint --fix`). A `when: step` guardrail may rewrite the step's own
+  uncommitted files (e.g. a formatter, `eslint --fix`); those edits are committed with the step.
+  A `run` command runs with your permissions and is not sandboxed — same trust as `detect`.
+- A `skill` guardrail must be report-only and non-interactive. The driver judges it
+  from the skill's report, so it is not deterministic.
+
+## Pack skills
+
+`skills/<name>/SKILL.md`, next to `project.yaml`, is a pack skill, run with `/invoke <name> [args]`.
+Companion files (scripts, templates) live in the same `skills/<name>/` folder; relative paths in
+the skill resolve there.
+
+- The `SessionStart` hook prints a `PACK SKILLS` index: one line per skill, with the
+  description cut to its first sentence (max 150 chars). Whole entries only, the block is
+  ≤ 2 KB, and any leftovers become `(N more — /invoke with no args lists all)`.
+- Give each skill a one-line `description:` in its frontmatter. A folded or multi-line
+  value (`>`, `|`) shows an empty description; the skill is still listed by name.
+- A project pack skill overrides a shared one with the same folder name.
+- `/invoke` resolves the first argument in this order, first match wins: if it contains `/`
+  or ends in `.md` and the file exists, that file; else a pack skill; else a native skill;
+  else it prints the list.
+- `allowed-tools` is advisory only; nothing enforces it.
+- A skill runs with your permissions and is not sandboxed — same trust as `detect`.
+- A guardrail `skill:` entry may name a pack skill.
 
 ## How subagents get it
 
 One resolver call: `bash <sherpa root>/scripts/pack/load-layer.sh <configPath> [frame|shape|implement|analyze]`
-prints whatever of the above exists. `<sherpa root>` is sherpa's install directory. The
-`SessionStart` hook finds a matching config and announces the active pack.
+prints only the `context.md` files that exist: the shared ones first, then the project's.
+`<sherpa root>` is sherpa's install directory. The `SessionStart` hook finds a matching config,
+announces the active pack, and injects `session.md` and the list of pack skills.
+`scripts/guardrails/list.sh` reads `guardrails.yaml`.
 
 > **Breaking change note:** `shape/architecture.md`, `implement/codeStyle.md`, `implement/validate.md`, `implement/review.md`, and directory-of-files stems are retired — move their content, or a "Read `<path>`" pointer, into the matching `context.md`. The old lazy `session` fetch is gone; the `SessionStart` hook now injects `session.md` directly.
 >
@@ -92,8 +113,10 @@ prints whatever of the above exists. `<sherpa root>` is sherpa's install directo
 Personal rules that apply to every project live in one shared dir:
 `${SHERPA_CONFIG_DIR:-${XDG_CONFIG_HOME:-~/.config}/sherpa}/shared`. It uses the same
 convention files as a project pack — `context.md` and `<layer>/context.md` (frame, shape,
-implement, analyze) — but needs no `project.yaml` and no `detect`, so it also applies when
-no project pack matches.
+implement, analyze), `session.md` and `skills/<name>/SKILL.md` — but needs no `project.yaml`
+and no `detect`, so it also applies when no project pack matches. Sherpa reads
+`guardrails.yaml` only next to a project's `project.yaml`, so a shared one is ignored. The shared
+`session.md` is injected as `SHARED SESSION RULES`; the project's `session.md` wins on conflict.
 
 `bash scripts/pack/load-layer.sh <configPath|none> [layer]` prints the shared files first,
 then the project's, with the line `PROJECT RULES (override shared rules above on conflict):`

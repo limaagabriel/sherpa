@@ -55,18 +55,19 @@ Pick the table that fits you.
 
 | I want to… | Use | Details |
 |---|---|---|
-| Understand a problem and state it clearly | `/frame <task>` | [How it works](docs/skills.md#how-it-works) |
-| Get a reviewed step-by-step plan | `/shape <task>` | [How it works](docs/skills.md#how-it-works) |
-| Build a plan, one reviewed step at a time | `/implement <task>` | [How it works](docs/skills.md#how-it-works) |
-| Save a frame or plan and resume later | `/persist` | [Choose a skill](docs/skills.md#choose-a-skill) |
-| Get a second opinion on a branch or PR | `/analyze` | [Choose a skill](docs/skills.md#choose-a-skill) |
-| Sort PR feedback before I act on it | `/triage` | [Choose a skill](docs/skills.md#choose-a-skill) |
-| Tidy my branch's commits before a PR | `/restory` | [Choose a skill](docs/skills.md#choose-a-skill) |
-| Run a pack skill or a markdown file | `/invoke <name\|path> [args]` | [Choose a skill](docs/skills.md#choose-a-skill) |
+| Understand a problem and state it clearly | `/frame <task>` | [/frame](docs/skills.md#frame) |
+| Get a reviewed step-by-step plan | `/shape <task>` | [/shape](docs/skills.md#shape) |
+| Build a plan, one reviewed step at a time | `/implement <task>` | [/implement](docs/skills.md#implement) |
+| Save a frame or plan and resume later | `/persist` | [/persist](docs/skills.md#persist) |
+| Get a second opinion on a branch or PR | `/analyze` | [/analyze](docs/skills.md#analyze) |
+| Sort PR feedback before I act on it | `/triage` | [/triage](docs/skills.md#triage) |
+| Tidy my branch's commits before a PR | `/restory` | [/restory](docs/skills.md#restory) |
+| Run a pack skill or a markdown file | `/invoke <name\|path> [args]` | [/invoke](docs/skills.md#invoke) |
 | Add my project's rules | a pack, such as `.sherpa/project.yaml`, announced at session start | [Make a pack](packs/README.md#make-a-pack) |
-| Run my own checks while it builds | guardrails: `guardrails.yaml` | [Pack files](packs/README.md#convention-files-next-to-projectyaml) |
+| Run my own checks while it builds | guardrails: `guardrails.yaml` | [Guardrails](packs/README.md#guardrails) |
 | Set my own rules for every project | the shared pack | [Shared pack](packs/README.md#shared-pack) |
-| Add my own skill to a pack | a pack skill: `skills/<name>/SKILL.md` | [Pack files](packs/README.md#convention-files-next-to-projectyaml) |
+| Add my own skill to a pack | a pack skill: `skills/<name>/SKILL.md` | [Pack skills](packs/README.md#pack-skills) |
+| Keep my packs in another folder | `SHERPA_CONFIG_DIR` or `WORKFLOW_PACKS_DIR` | [Where configs live](packs/README.md#where-configs-live) |
 | Choose models on pi and opencode | your tool's config | [Models](docs/install.md#models-on-pi-and-opencode) |
 
 ### Running a ticket board
