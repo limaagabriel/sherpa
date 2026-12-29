@@ -15,10 +15,14 @@ adapters.
 - `hooks/` — Claude Code hook entry points (`guard-bash.sh` keeps read-only agents from changing state; `guard-write.sh` keeps their writes inside the handoff dir)
 - `inventory/` — inventory boards: tickets that wait, run or are queued per pack (`build-board.sh` writes `board.md`, `run.sh` runs one loop pass)
 - `inventory/backends/<type>/` — where a board keeps its tickets, one folder per `backend.type`
-  (`local`, `github-issues`), picked by `inventory/backend.sh`. Its files are parts of one backend,
-  so they need not follow the verb list. `github-issues/fake-gh.sh` stands in for `gh` in tests;
-  `github-issues/check-live.sh <owner/repo>` writes to a real GitHub repository, so run it by hand,
-  never in CI
+  (`local`, `github-issues`, `github-projects`), picked by `inventory/backend.sh`. Its files are
+  parts of one backend, so they need not follow the verb list. `github-projects/` loads the
+  `github-issues` backend, which holds the code of both, and adds the GitHub project setup that only
+  its boards use. `github-issues/read-project.sh` reads a GitHub project. `github-issues/fake-gh.sh`
+  stands in for `gh` in tests. `github-issues/check-live.sh <owner/repo>` and
+  `github-projects/check-live-project.sh <owner/repo>` write to real GitHub, so run them by hand,
+  never in CI. The second one also needs `gh` with the `project` permission, and a person to drag a
+  card in the browser
 - `lib/` — sourced helpers with noun names; they define functions and are never run directly
 
 `bin/` (outside `scripts/`) holds the user-facing `sherpa` CLI under the same rules.

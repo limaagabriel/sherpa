@@ -172,6 +172,50 @@ case_board() {
   assert_eq "board: temp removed" "$(ls -A "$C/tmp")" ""
 }
 
+# a GitHub project board: `board` reads GitHub too, so old copies never pass for the board
+case_github-project-board() {
+  local board=https://github.invalid/users/alice/projects/4 n column before
+  local github_project=$FAKE_GH_DIR/projects/users/alice/4
+  mkdir -p "$github_project"
+  printf '%s\n' Backlog Frame Shape Implement Analyze Done >"$github_project/columns"
+  sed -i.bak "s|type: github-issues|type: github-projects\\
+  project: $board|" "$P/settings.yaml"
+  rm "$P/settings.yaml.bak"
+  for n in 1 2; do
+    column=Shape; [ "$n" = 1 ] || column=Backlog
+    issue "$n"
+    _event ProjectV2ItemStatusChangedEvent "$(_by alice),\"status\":\"$column\",\"project\":{\"url\":\"$board\"}"
+    printf '{"createdAt":"2026-01-01T10:00:00Z","isArchived":false,"project":{"url":"%s"},"fieldValueByName":{"name":"%s"}}\n' \
+      "$board" "$column" >"$gh/issues/$n/cards"
+    printf '{"type":"ISSUE","isArchived":false,"fieldValueByName":{"name":"%s"},"content":{"number":%s,"state":"OPEN","repository":{"nameWithOwner":"o/r"}}}\n' \
+      "$column" "$n" >>"$github_project/items"
+  done
+  printf '# Stale\n' >"$P/frame/sherpa-o-r-9.md"
+  echo "the old board" >"$P/board.md"
+  before=$(snapshot)
+
+  run A board p
+  assert_exit "project board: exit" "$rc" 0
+  assert_eq "project board: quiet" "$err" ""
+  assert_eq "project board: queued" "$(group "$out" "Queued for agent")" "1 "
+  assert_contains "project board: the card's stage" "$out" "shape/sherpa-o-r-1.md"
+  assert_not_contains "project board: no old copy" "$out" "Stale"
+  assert_not_contains "project board: no old board" "$out" "the old board"
+
+  echo "the old board" >"$P/board.md"; before=$(snapshot)
+  printf '%s\n' Backlog Framing Shape Implement Analyze Done >"$github_project/columns"
+  run A board p
+  refused "project column" "no board to show: the project $board lacks the Status column(s): Frame"
+
+  sed -i.bak 's|projects/4$|projects/4/views/1|' "$P/settings.yaml"; rm "$P/settings.yaml.bak"
+  run A board p
+  refused "project view URL" "backend.project: takes the project's URL without a view"
+  sed -i.bak 's|/views/1$||' "$P/settings.yaml"; rm "$P/settings.yaml.bak"
+
+  assert_eq "project board: project folder" "$(snapshot)" "$before"
+  assert_eq "project board: no write" "$(writes)" ""
+}
+
 case_unreachable() {
   issue 1 sherpa:frame; claim 1
   echo "the old board" >"$P/board.md"
@@ -541,9 +585,188 @@ EOF
   assert_eq "late: claims" "$(claims)" ""
 }
 
-CASES=(board unreachable leftout local bad release live posted recovered closed unreadable halfposted
+# ------------------------------------------------------------------ a GitHub project board
+
+board_url=https://github.invalid/users/alice/projects/4
+on_project() { # turns both machines' settings to a project board
+  local m conf list=$FAKE_GH_DIR/projects/users/alice/4
+  mkdir -p "$list"
+  printf '%s\n' Backlog Frame Shape Implement Analyze Done >"$list/columns"
+  : >"$list/items"
+  for m in A B; do
+    conf=$C/$m/config/inventory/p/settings.yaml
+    sed "s|type: github-issues|type: github-projects\\
+  project: $board_url|" "$conf" >"$conf.new" && mv "$conf.new" "$conf"
+  done
+}
+drag() { gh fake move o/r "$1" "$board_url" "$2" "${3:-alice}" "${4:-User}"; } # <n> <column> [<login> [<type>]]
+card() { issue "$1"; drag "$1" "$2"; } # <n> <column>: an issue whose card a writer moved there
+hold() { # <n> <stage>: claimed as the loop does it, by a machine that is off from now on
+  bash -c 'source "$1/claim.sh"; github_issues_claim_take "$2" "$3" "$4" "$5"' _ \
+    "$here" "$url" "$1" "$2" "$C/tmp/held"
+  label "$1" sherpa:running
+  : >"$FAKE_GH_DIR/writes.log"
+}
+# a Status write is a GraphQL mutation or `gh project`, not under repos/; bodies take more lines
+card_writes() { writes | grep -E '^(POST|PUT|PATCH|DELETE|PROJECT) ' | grep -vE '^[A-Z]+ repos/' || true; }
+noticed() { # <label> <n> <stage>: the notice names that stage, the issue is parked, nothing is held
+  assert_eq "$1: one notice" "$(results "$2")" 1
+  assert_contains "$1: stage" "$(cat "$gh/issues/$2/timeline")" \
+    "sherpa could not finish the $3 stage: claim released by hand"
+  assert_eq "$1: labels" "$(labels "$2")" "sherpa:waiting "
+  assert_eq "$1: claims" "$(claims)" ""
+  assert_eq "$1: no card is written" "$(card_writes)" ""
+}
+
+case_project-board() {
+  on_project
+  card 1 Shape
+  card 2 Frame; label 2 sherpa:waiting
+  card 3 Implement; hold 3 implement
+  issue 4; drag 4 Shape github-project-automation Bot
+  : >"$FAKE_GH_DIR/writes.log"
+  local before; before=$(snapshot)
+
+  run A board p
+  assert_exit "cards: exit" "$rc" 0
+  assert_eq "cards: waiting" "$(group "$out" "Waiting on you")" "2 "
+  assert_eq "cards: running" "$(group "$out" "Agent running")" "3 "
+  assert_eq "cards: queued" "$(group "$out" "Queued for agent")" "1 "
+  assert_not_contains "cards: ignored is no ticket" "$out" "Title 4"
+  assert_eq "cards: ignored is named" "$err" "github-issues: issue #4 is ignored in the column Shape: \
+the last move of the card was not made by a writer; move the card out of Shape and back in"
+  assert_eq "cards: project folder" "$(snapshot)" "$before"
+  assert_eq "cards: no write" "$(writes)" ""
+  assert_eq "cards: claims" "$(claims)" "3 "
+}
+
+case_project-release() {
+  on_project
+  card 1 Shape; hold 1 shape
+  run B release p 1
+  assert_exit "held: exit" "$rc" 0
+  assert_eq "held: line" "$out" \
+    "released issue #1: a notice is posted and it is parked with fix; remove sherpa:waiting to run it again"
+  noticed held 1 shape
+}
+
+case_project-moved() { # a writer moved the card on after the claim
+  on_project
+  card 1 Shape; hold 1 shape
+  drag 1 Implement
+  run B release p 1
+  assert_exit "moved: exit" "$rc" 0
+  noticed moved 1 shape
+  assert_not_contains "moved: not the new stage" "$(cat "$gh/issues/1/timeline")" "the implement stage"
+}
+
+case_project-ignored() { # <bot|backlog|outsider|archived|nocard>
+  on_project
+  card 1 Shape; hold 1 shape
+  local why="the last move of the card was not made by a writer" f
+  local way="move the card out of Implement and back in"
+  case $1 in
+    bot | backlog) # moving it out and back into Done or Backlog would opt the issue out
+      local column=Done; [ "$1" = bot ] || column=Backlog
+      drag 1 "$column" github-project-automation Bot
+      way="move the card out of $column into a stage column" ;;
+    outsider) drag 1 Implement mallory ;;
+    archived)
+      why="the card is archived" way="restore the card, then move the card out of Shape and back in"
+      for f in "$gh/issues/1/cards" "$FAKE_GH_DIR/projects/users/alice/4/items"; do
+        sed 's/"isArchived":false/"isArchived":true/' "$f" >"$f.new" && mv "$f.new" "$f"
+      done ;;
+    nocard) # taken off the project
+      why="the issue has no card on the project"
+      way="add the issue to the project and move its card into a stage column"
+      rm "$gh/issues/1/cards"; : >"$FAKE_GH_DIR/projects/users/alice/4/items" ;;
+  esac
+  : >"$FAKE_GH_DIR/writes.log"
+  run B release p 1
+  assert_exit "ignored: exit" "$rc" 0
+  assert_eq "ignored: line" "$out" "released issue #1: a notice is posted and it is parked with fix; \
+it is ignored ($why), so $way to run it again"
+  noticed ignored 1 shape
+  assert_eq "ignored: still open" "$(state 1)" OPEN
+}
+
+case_project-withdrawn() { # <Backlog|Done|closed>
+  on_project
+  card 1 Shape; hold 1 shape
+  if [ "$1" = closed ]; then close_issue 1; else drag 1 "$1"; fi
+  : >"$FAKE_GH_DIR/writes.log"
+  run B release p 1
+  assert_exit "withdrawn: exit" "$rc" 0
+  assert_eq "withdrawn: line" "$out" "released issue #1: it is closed or opted out, so nothing was posted"
+  assert_eq "withdrawn: one write" "$(writes)" "DELETE repos/o/r/issues/1/labels/sherpa:running "
+  assert_eq "withdrawn: claims" "$(claims)" ""
+}
+
+case_project-halfposted() { # an earlier stage's result misses a part: the way out is a card move
+  on_project
+  card 1 Analyze; hold 1 analyze
+  comment 1 "<!-- sherpa:result stage=frame run=$(printf '%040d' 7) part=1/2 action=approval code=- -->\\n## Frame (part 1 of 2)\\ntext\\n<!-- /sherpa:result -->"
+  run B release p 1
+  refused "half" "issue #1 is not released: issue unreadable: #1: the newest Frame result misses a part."
+  assert_contains "half: way out" "$err" \
+    "Move the card back to Frame, the column of that result, then run release again"
+  assert_eq "half: no write" "$(writes)" ""
+  assert_eq "half: claim" "$(claims)" "1 "
+
+  drag 1 Frame
+  run B release p 1
+  assert_exit "half: the way out works" "$rc" 0
+  assert_eq "half: claim dropped" "$(claims)" ""
+}
+
+case_project-nameless-claim() { # the claim does not say which stage ran, so no stage is guessed
+  on_project
+  card 1 Shape; claim 1
+  : >"$FAKE_GH_DIR/writes.log"
+  run B release p 1
+  refused "nameless" "the claim of issue 1 does not name one stage"
+  assert_eq "nameless: no write" "$(writes)" ""
+  assert_eq "nameless: claim" "$(claims)" "1 "
+}
+
+case_project-forged-claim() { # two stage lines are not a stage
+  on_project
+  card 1 Shape; label 1 sherpa:waiting
+  local sha
+  sha=$(git -C "$C/issues.git" commit-tree "$(git -C "$C/issues.git" mktree </dev/null)" \
+    -m "sherpa claim x" -m $'stage shape\nstage implement')
+  git -C "$C/issues.git" update-ref refs/sherpa/claims/1 "$sha"
+  : >"$FAKE_GH_DIR/writes.log"
+  run B release p 1
+  refused "forged" "the claim of issue 1 does not name one stage"
+  assert_eq "forged: no write" "$(writes)" ""
+  assert_eq "forged: nothing posted" "$(results 1)" 0
+  assert_eq "forged: labels" "$(labels 1)" "sherpa:waiting "
+  assert_eq "forged: claim" "$(git -C "$C/issues.git" rev-parse refs/sherpa/claims/1)" "$sha"
+}
+
+case_project-claim-changed() { # <replaced|dropped>: between the list of claims and the read of one
+  on_project
+  card 1 Shape; hold 1 shape
+  local new=
+  if [ "$1" = replaced ]; then
+    new=$(commit "another machine")
+    echo "git -C '$C/issues.git' update-ref refs/sherpa/claims/1 $new" >"$C/do"
+  else echo "git -C '$C/issues.git' update-ref -d refs/sherpa/claims/1" >"$C/do"; fi
+  echo "graphql -f query" >"$C/when" # the look for a posted result comes before the claim is read
+  run B release p 1
+  refused "changed" "issue #1: nothing was changed. The claim changed meanwhile, so it is left as it is"
+  assert_not_contains "changed: no rerun advice" "$err" "again"
+  assert_eq "changed: no write" "$(writes)" ""
+  assert_eq "changed: claim" "$(git -C "$C/issues.git" for-each-ref --format='%(objectname)' refs/sherpa/claims)" "$new"
+}
+
+CASES=(board github-project-board unreachable leftout local bad release live posted recovered closed unreadable halfposted
   taken late
-  fail:1 fail:2 fail:3 fail:4 fail:5 fail:6)
+  fail:1 fail:2 fail:3 fail:4 fail:5 fail:6
+  project-board project-release project-moved project-ignored:bot project-ignored:backlog project-ignored:outsider project-ignored:archived project-ignored:nocard
+  project-withdrawn:Backlog project-withdrawn:Done project-withdrawn:closed project-halfposted
+  project-nameless-claim project-forged-claim project-claim-changed:replaced project-claim-changed:dropped)
 
 if [ "${1:-}" = --case ]; then
   IFS=: read -r -a spec <<<"$2"

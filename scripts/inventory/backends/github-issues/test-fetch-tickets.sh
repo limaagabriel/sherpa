@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Usage: test-fetch-tickets.sh
-# Input:  none; fake issues in a temp FAKE_GH_DIR with fake-gh.sh first on PATH as `gh`, and a local
+# Input:  none; fake issues and projects in a temp FAKE_GH_DIR with fake-gh.sh first on PATH as `gh`, and a local
 #   bare repo, reached through url.<path>.insteadOf, that holds the claims. Needs git and yq. Never
 #   touches the network.
 # Output: "PASS: all fetch cases" or FAIL lines plus "FAILED".
@@ -269,6 +269,214 @@ assert_exit "failed claim list: exit" "$rc" 1
 assert_eq "failed claim list: no copy" "$(copies)" ""
 assert_eq "failed claim list: other tickets stay" "$(cat "$dir/frame/mine.md")" "local ticket"
 assert_eq "no leftovers" "$(find "$dir" -name '.fetch.*')" ""
+
+# --- a GitHub project board: the card's column says which issues are read, and their stage ---
+board=https://github.invalid/users/alice/projects/4
+github_project="$FAKE_GH_DIR/projects/users/alice/4"
+mkdir -p "$github_project"
+mv "$tmp/away.git" "$tmp/remote.git"
+printf 'backend:\n  type: github-projects\n  repository: %s\n  project: %s\n' "$url" "$board" >"$dir/settings.yaml"
+rm -rf "$gh_repo/issues"; rm -f "$dir"/*/sherpa-o-r-[0-9]*.md
+
+columns() { printf '%s\n' "$@" >"$github_project/columns"; }
+six() { columns Backlog Frame SHAPE implement Analyze Done Icebox; }
+item() { # <type> <column|""> <repository> <n> [<state>] [<archived>]: one card of the project
+  local value=null content
+  [ -z "$2" ] || value="{\"name\":\"$2\"}"
+  content="{\"number\":$4,\"state\":\"${5:-OPEN}\",\"repository\":{\"nameWithOwner\":\"$3\"}}"
+  [ "$1" = ISSUE ] || content='{}'
+  printf '{"type":"%s","isArchived":%s,"fieldValueByName":%s,"content":%s}\n' \
+    "$1" "${6:-false}" "$value" "$content" >>"$github_project/items"
+}
+dragged() { # <n> <column> [<mover>]: an issue of o/r whose card <mover> moved into <column>
+  issue "$1" "Title $1" "The task."
+  _event ProjectV2ItemStatusChangedEvent \
+    "\"actor\":$(_by "${3:-alice}"),\"status\":\"$2\",\"project\":{\"url\":\"$board\"}"
+  printf '{"createdAt":"%s","isArchived":false,"project":{"url":"%s"},"fieldValueByName":{"name":"%s"}}\n' \
+    "$(at 0)" "$board" "$2" >"$fix/cards"
+}
+card() { dragged "$1" "$2" "${3:-}"; item ISSUE "$2" o/r "$1"; } # <n> <column> [<mover>]
+count() { rc=0; out=$(github_project_card_count "$board" 2>"$tmp/err") || rc=$?; err=$(cat "$tmp/err"); }
+no_board() { # <label> <reason part>: the read fails whole, and the copies of before are gone
+  rm -f "$github_project/items.bad"
+  fetch
+  assert_exit "$1: exit" "$rc" 1
+  assert_contains "$1: reason" "$err" "$2"
+  assert_eq "$1: one line" "$(wc -l <<<"$err" | tr -d ' ')" 1
+  assert_eq "$1: no copy" "$(copies)" ""
+}
+good() { # a board that reads, with a copy that a failing read must take away
+  six; rm -f "$github_project"/{items,page_size,response.*} "$FAKE_GH_DIR/no_project_scope"
+  card 1 Frame
+  fetch
+  assert_eq "good board" "$(copies)" "frame/sherpa-o-r-1.md "
+}
+
+six
+card 1 Backlog; card 2 Frame; card 3 SHAPE; card 4 implement; card 5 Analyze; card 6 Done; card 7 Icebox
+dragged 8 Frame; item ISSUE "" o/r 8 # a card in no column
+fetch
+assert_exit "project: exit" "$rc" 0
+assert_eq "project: stderr" "$err" ""
+assert_eq "project: a copy per stage column" "$(copies)" \
+  "analyze/sherpa-o-r-5.md frame/sherpa-o-r-2.md implement/sherpa-o-r-4.md shape/sherpa-o-r-3.md "
+assert_eq "project: queued" "$(state frame 2)" queued
+assert_contains "project: text" "$(text frame 2)" "# Title 2"
+queued 2 frame; assert_exit "project: is_queued" "$rc" 0
+queued 1 frame; assert_exit "project: a Backlog card is not queued" "$rc" 1
+
+# labels do not set the stage, sherpa:waiting still parks
+on 2; label sherpa:waiting; label sherpa:implement
+fetch
+assert_eq "project: waiting" "$(state frame 2) $(field frame 2 parked)" "you frame"
+assert_eq "project: the stage label adds no copy" "$(copies)" \
+  "analyze/sherpa-o-r-5.md frame/sherpa-o-r-2.md implement/sherpa-o-r-4.md shape/sherpa-o-r-3.md "
+
+echo 2 >"$github_project/page_size"
+fetch
+assert_exit "two pages and more: exit" "$rc" 0
+assert_eq "two pages and more: every card" "$(copies)" \
+  "analyze/sherpa-o-r-5.md frame/sherpa-o-r-2.md implement/sherpa-o-r-4.md shape/sherpa-o-r-3.md "
+rm "$github_project/items" "$github_project/page_size"
+card 1 Frame; card 2 Shape; card 3 Implement; echo 2 >"$github_project/page_size"
+fetch
+assert_eq "exactly two pages" "$(copies)" \
+  "frame/sherpa-o-r-1.md implement/sherpa-o-r-3.md shape/sherpa-o-r-2.md "
+
+# what is skipped; each issue of o/r here would give a copy if its card were read
+rm -rf "$gh_repo/issues"; rm "$github_project/items" "$github_project/page_size"
+dragged 1 Frame; item DRAFT_ISSUE Frame o/r 1
+dragged 2 Frame; item PULL_REQUEST Frame o/r 2
+dragged 3 Frame; item ISSUE Frame o/r 3 CLOSED
+dragged 4 Frame; item ISSUE Frame o/r 4 OPEN true
+dragged 5 Frame; item ISSUE Frame o/other 5   # the same number in another repository
+dragged 6 Frame; item ISSUE Backlog o/r 6; item ISSUE Frame other/r 6
+item REDACTED Backlog o/r 9
+card 7 Frame
+dragged 8 Frame; item ISSUE Frame O/R 8       # the repository in another case
+fetch
+assert_exit "skipped: exit" "$rc" 0
+others() { # <n>: the line that counts the cards of other repositories
+  echo "github-issues: skipped $1 card(s) of repositories other than o/r; if it was renamed or transferred, update backend.repository in settings.yaml"
+}
+assert_eq "skipped: stderr" "$err" "$(others 2)" # o/other 5 and other/r 6, no other kind of skip
+assert_eq "skipped: the copies" "$(copies)" "frame/sherpa-o-r-7.md frame/sherpa-o-r-8.md "
+assert_eq "the listing keeps each card's repository" "$(github_project_issues "$board")" \
+  $'o/other 5\nother/r 6\no/r 7\nO/R 8'
+
+count
+assert_exit "count: exit" "$rc" 0
+assert_eq "count: every kind of card" "$out" 10
+echo 2 >"$github_project/page_size"; count
+assert_eq "count: not one page" "$out" 10
+rm "$github_project/items" "$github_project/page_size"; count
+assert_eq "count: an empty project" "$out" 0
+
+# a renamed repository: every card comes under another name, and the line says why nothing is left
+good
+rm "$github_project/items"; item ISSUE Frame o/renamed 1; item ISSUE Shape o/renamed 2
+rc=0; github_issues_fetch_all p >"$tmp/out.txt" 2>"$tmp/err" || rc=$?
+assert_exit "another name: exit" "$rc" 0
+assert_eq "another name: no copy" "$(copies)" ""
+assert_eq "another name: said on stderr" "$(cat "$tmp/err")" "$(others 2)"
+assert_eq "another name: nothing on stdout" "$(cat "$tmp/out.txt")" ""
+
+# a card that does not count is named, with its column and the way out
+good
+card 2 Shape mallory
+fetch
+assert_exit "ignored: exit" "$rc" 0
+assert_eq "ignored: no copy" "$(copies)" "frame/sherpa-o-r-1.md "
+assert_eq "ignored: named" "$err" "github-issues: issue #2 is ignored in the column Shape: the last move of the card was not made by a writer; move the card out of Shape and back in"
+dragged 3 Frame; item ISSUE Frame o/r 3; rm "$fix/cards"
+fetch
+assert_contains "ignored: no card on the issue" "$err" \
+  "issue #3 is ignored: the issue has no card on the project; add the issue to the project and move its card into a stage column"
+
+# columns
+good
+rc=0; github_project_columns "$board" 2>"$tmp/err" || rc=$?
+assert_exit "columns: exit" "$rc" 0
+assert_eq "columns: quiet" "$(cat "$tmp/err")" ""
+columns Backlog Framing Shape Implement Analyze Done
+no_board "renamed column" "lacks the Status column(s): Frame"
+good; columns Todo Frame Shape Implement Analyze
+no_board "two missing columns" "lacks the Status column(s): Backlog, Done"
+rc=0; github_project_columns "$board" 2>/dev/null || rc=$?
+assert_exit "columns: missing" "$rc" 1
+good; rm "$github_project/columns"
+no_board "no Status field" "has no Status field with columns"
+
+# any doubt fails the whole read
+good; : >"$FAKE_GH_DIR/no_project_scope"
+no_board "no scope" "run: gh auth refresh -s read:project"
+count; assert_exit "count without scope: exit" "$rc" 1
+assert_eq "count without scope: nothing printed" "$out" ""
+rm "$FAKE_GH_DIR/no_project_scope"
+
+good; mv "$github_project" "$github_project.away"
+no_board "no project" "cannot read the project $board: gh: Could not resolve to a ProjectV2"
+count; assert_exit "count without project: exit" "$rc" 1
+assert_eq "count without project: nothing printed" "$out" ""
+mv "$github_project.away" "$github_project"
+
+page() { # <offset> <totalCount> <hasNextPage> <cursor> <nodes>: the answer for one page of cards
+  printf '{"data":{"owner":{"projectV2":{"items":{"totalCount":%s,"pageInfo":{"hasNextPage":%s,"endCursor":%s},"nodes":%s}}}}}' \
+    "$2" "$3" "$4" "$5" >"$github_project/response.$1"
+}
+node='{"type":"ISSUE","isArchived":false,"fieldValueByName":{"name":"Frame"},"content":{"number":1,"state":"OPEN","repository":{"nameWithOwner":"o/r"}}}'
+for how in '' '{"data":{"owner":{"projectV2":{"items":' '{"data":{"owner":null}}' \
+  '{"data":{"owner":{"projectV2":{"items":null}}}}' \
+  '{"data":{"owner":{"projectV2":{}}},"errors":[{"message":"timeout"}]}'; do
+  good; card 2 Shape; echo 1 >"$github_project/page_size"; printf '%s' "$how" >"$github_project/response.1"
+  no_board "second page: '$how'" "project $board"
+done
+good; page 0 2 true '"c1"' "[$node]"; page 1 2 true '"c1"' "[$node]"
+no_board "a cursor that does not move" "no next page"
+good; page 0 2 true null "[$node]"
+no_board "a next page without a cursor" "no next page"
+good; page 0 2 false '"c1"' "[$node]"
+no_board "a page is missing" "read 1 of the 2 cards"
+good; card 2 Shape; echo 1 >"$github_project/page_size"; page 1 3 false '"c2"' "[$node]"
+no_board "cards added while reading" "changed while it was read"
+good; page 0 null false null "[]"
+no_board "no card count" "incomplete answer"
+count; assert_exit "count without a number: exit" "$rc" 1
+assert_eq "count without a number: nothing printed" "$out" ""
+
+for bad in null '{"type":null,"isArchived":false,"fieldValueByName":null,"content":null}' \
+  "${node/false/null}" "${node/\{\"name\":\"Frame\"\}/\{\}}"; do
+  good; page 0 1 false null "[$bad]"
+  no_board "a null in a card: $bad" "a card of the project $board came back incomplete"
+done
+for bad in '{"type":"ISSUE","isArchived":false,"fieldValueByName":{"name":"Frame"},"content":null}' \
+  "${node/\"OPEN\"/null}" "${node/\"o\/r\"/null}" "${node/\"number\":1/\"number\":null}"; do
+  good; page 0 1 false null "[$bad]"
+  no_board "a null in an issue: $bad" "an issue in the column Frame of the project $board came back incomplete"
+done
+good; item REDACTED Shape o/r 2
+no_board "a card gh cannot see" "gh cannot see a card in the column Shape"
+
+good
+rc=0; strict github_issues_fetch_all p 2>"$tmp/err" && strict github_issues_is_queued p 1 frame 2>>"$tmp/err" || rc=$?
+assert_exit "project, strict shell: exit" "$rc" 0
+assert_eq "project, strict shell: stderr" "$(cat "$tmp/err")" ""
+assert_eq "project, strict shell: count" "$(strict github_project_card_count "$board")" 1
+assert_eq "no leftovers on a project board" "$(find "$dir" -name '.fetch.*')" ""
+
+# a run that is being finished keeps its stage on an ignored card, with none of the issue's text
+keep() { rc=0; github_issues_fetch_one p 1 shape 2>"$tmp/err" || rc=$?; assert_exit "keep $1: exit" "$rc" 0; }
+good; rm "$fix/cards"; dragged 1 Frame mallory; keep ignored
+assert_eq "keep ignored: stub" "$(cat "$dir/shape/sherpa-o-r-1.md")" "# Issue #1"
+assert_eq "keep ignored: quiet" "$(cat "$tmp/err")" ""
+assert_eq "keep ignored: one copy" "$(ls "$dir"/*/sherpa-o-r-1.md | wc -l)" 1
+label sherpa:waiting; keep "ignored and waiting"
+assert_eq "keep ignored and waiting: parked" "$(ticket_get "$dir/shape/sherpa-o-r-1.md" parked)" shape
+good; dragged 1 Backlog; keep withdrawn
+assert_eq "keep withdrawn: no copy" "$(ls "$dir"/*/sherpa-o-r-1.md 2>/dev/null)" ""
+good; dragged 1 Frame mallory
+sed -i.bak 's/"state":"OPEN"/"state":"CLOSED"/' "$fix/issue.json"; keep closed
+assert_eq "keep closed: no copy" "$(ls "$dir"/*/sherpa-o-r-1.md 2>/dev/null)" ""
 
 [ "$fail" -eq 0 ] && echo "PASS: all fetch cases" || echo "FAILED"
 exit "$fail"

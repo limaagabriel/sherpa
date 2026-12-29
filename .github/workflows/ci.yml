@@ -130,6 +130,9 @@ jobs:
       - name: GitHub setup test
         run: bash scripts/inventory/backends/github-issues/test-setup.sh
 
+      - name: GitHub project setup test
+        run: bash scripts/inventory/backends/github-projects/test-setup.sh
+
       - name: GitHub trust test
         run: bash scripts/inventory/backends/github-issues/test-trust.sh
 

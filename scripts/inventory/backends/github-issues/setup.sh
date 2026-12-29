@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
 # Usage: source scripts/inventory/backends/github-issues/setup.sh
 #   github_issues_setup_check <repository-url> <checkout>
-#   github_issues_setup_labels <repository-url>
+#   github_issues_setup_labels <repository-url> [<label>...]
+# The GitHub repository side of `sherpa init`; ../github-projects/setup.sh does the GitHub project's.
 # Input:  <repository-url> as settings_backend gives it; <checkout> is the code checkout on this
 #   machine. Needs gh, git and yq.
 # Output: check writes nothing: it needs a gh login for the host, write or admin permission on the
-#   repository, issues enabled, and an `origin` remote on <checkout>. labels creates the
-#   GITHUB_ISSUES_LABELS the repository lacks and leaves existing labels as they are. A failure
-#   prints one line on stderr.
+#   repository, issues enabled, and an `origin` remote on <checkout>. labels creates the listed
+#   labels (default GITHUB_ISSUES_LABELS; a github-projects board passes GITHUB_PROJECT_LABELS) that
+#   the repository lacks and leaves existing labels as they are.
+#   A failure prints one line on stderr.
 # Exit:   0; 1 a check or a GitHub call failed. Sourced only; never run directly. Safe under
 #   set -euo pipefail.
 
 GITHUB_ISSUES_LABELS=(sherpa:frame sherpa:shape sherpa:implement sherpa:analyze sherpa:waiting sherpa:running)
+GITHUB_PROJECT_LABELS=(sherpa:waiting sherpa:running)  # the card's column is the stage
 
 _github_issues_setup_api() { # <host> <gh api args...>: the response, or gh's error line and 1
   local host=$1 out err rc=0; shift
@@ -52,12 +55,15 @@ github_issues_setup_check() {
 
 github_issues_setup_labels() {
   local url=$1 host slug out have label
+  shift
+  local wanted=("$@")
+  [ $# -gt 0 ] || wanted=("${GITHUB_ISSUES_LABELS[@]}")
   host=${url#https://}; host=${host%%/*}; slug=${url#https://*/}
   out=$(_github_issues_setup_api "$host" --paginate "repos/$slug/labels?per_page=100") ||
     { echo "github-issues: cannot read the labels of $slug: $out" >&2; return 1; }
   # GitHub label names ignore case
   have=$(yq -p=json '.[].name' <<<"$out" | tr '[:upper:]' '[:lower:]') || return 1
-  for label in "${GITHUB_ISSUES_LABELS[@]}"; do
+  for label in "${wanted[@]}"; do
     ! grep -qxF -- "$label" <<<"$have" || continue
     out=$(_github_issues_setup_api "$host" --method POST "repos/$slug/labels" -f "name=$label" \
       -f color=5319e7 -f "description=Used by sherpa loop") ||

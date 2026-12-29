@@ -22,12 +22,14 @@ the workflow; sherpa offers the tools.
   lists them.
 - **`sherpa init` / `sherpa loop <project>`** (inventory) — opt-in ticket board under
   `~/.config/sherpa/inventory/<project>/`; the loop runs each ticket's next stage headless and parks
-  it at every gate. Two kinds (`backend.type`): `local`, where the ticket files are the tickets, and
-  `github-issues`, where GitHub issues are the tickets and the files are copies. The push and trust
-  rules differ. The agent never pushes on either; on a GitHub board the loop itself pushes the
-  ticket's branch and its claim refs, and only writers' labels and comments count. `sherpa board`
-  shows a board; `sherpa release` frees an issue claimed by a machine that is off. See README
-  "Inventory", "GitHub boards" and "Trust".
+  it at every gate. Three kinds (`backend.type`): `local`, where the ticket files are the tickets;
+  `github-issues`, where GitHub issues are the tickets, the files are copies and a stage label sets
+  the stage; and `github-projects`, the same issues, where the column of the issue's card on a GitHub
+  project sets the stage. The push and trust rules differ. The agent never pushes on any of them; on
+  the two GitHub kinds the loop itself pushes the ticket's branch and its claim refs, and only
+  writers' labels, card moves and comments count. Sherpa never moves a card. `sherpa board` shows a
+  board; `sherpa release` frees an issue claimed by a machine that is off. See README "Inventory",
+  "GitHub boards", "GitHub project boards" and "Trust".
 
 ## Versioning
 

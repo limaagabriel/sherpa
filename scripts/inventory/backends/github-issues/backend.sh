@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Usage: source scripts/inventory/backends/github-issues/backend.sh   (backend_load does it)
 # The GitHub board: the issues are the storage, the ticket files are copies. The contract of the five
-# functions is in ../../backend.sh.
-# Input:  scripts/lib/inventory.sh sourced; BACKEND_PROJECT, BACKEND_DIR, BACKEND_REPOSITORY. Needs
-#   gh, git, yq, awk, ps.
+# functions is in ../../backend.sh. Both kinds of GitHub board run this: a label board, where stage
+# labels set the stage, and a GitHub project board (../github-projects), where the card's column does.
+# Input:  scripts/lib/inventory.sh sourced; BACKEND_PROJECT, BACKEND_DIR, BACKEND_REPOSITORY and
+#   BACKEND_GITHUB_PROJECT_URL (empty on a label board). Needs gh (on a project with the read:project
+#   scope), git, yq, awk, ps.
 # Output: refresh settles this machine's dead runs, then fetches every copy; begin claims the issue;
 #   worktree and finish move the ticket branch through the code's `origin`; finish posts the result.
 #   <project dir>/claims/<id> holds "<claim sha> <process group> <stage>" while the claim may be
@@ -21,6 +23,12 @@
 #              -running. Then drop claim, [forget record]
 #              The issue no longer waits for the stage (paused, or moved on): push branch, -running;
 #              no notice and no park. Closed or opted out: -running alone, no push.
+# On a GitHub project board no card's Status is ever written. A card a writer moved to Backlog or
+# Done during a run is opted out, as above. A card that is `ignored` (trust.sh: a bot's or a
+# non-writer's move, archived, no Status and so on) on an open issue must not lose the run: finish and
+# recovery treat the issue as still in the run's stage, so the result (or the notice) is posted and
+# sherpa:waiting added, also for a done run, which then does not close the issue. A closed issue stays
+# closed or opted out, whatever its card says. begin skips an ignored card: it starts no run.
 # A push can take as long as the pre-push hook does, so finish and recovery check the claim before
 # it and again after it, and write nothing on the issue once it is lost or cannot be read.
 # A crash between two writes, and the rule that finishes it on a later pass. Recovery acts on a
@@ -112,7 +120,7 @@ _github_issues_notice_run() { tr 0123456789abcdef 123456789abcdef0 <<<"$1"; } # 
 # Settles a run of ours that never finished; 1 when it has to be tried again, with the caller's
 # reason set.
 _github_issues_recover() { # <record>
-  local record=$1 id=${1##*/} dir url prefix n sha pgid stage notice run file why lost= rc=0
+  local record=$1 id=${1##*/} dir url prefix github_project_url n sha pgid stage notice run file why lost= rc=0
   _github_issues_fetch_project "$BACKEND_PROJECT"
   # a record from the issues repo the settings named before is left alone
   [[ $id == "$prefix"* ]] || return 0
@@ -133,7 +141,7 @@ _github_issues_recover() { # <record>
   done
 
   reason="the issue cannot be read"
-  github_issues_fetch_one "$BACKEND_PROJECT" "$n" || return 1
+  github_issues_fetch_one "$BACKEND_PROJECT" "$n" "$stage" || return 1
   # while the issue is a ticket the commits go out: its next stage may run on another machine
   if ticket_find "$BACKEND_PROJECT" "$id" >/dev/null; then
     _github_issues_push_left "$id" || lost=${GITHUB_ISSUES_BRANCH_ERR%.}
@@ -172,7 +180,7 @@ backend_refresh() {
 }
 
 backend_begin() {  # <id> <stage>
-  local id=$1 stage=$2 dir url prefix n
+  local id=$1 stage=$2 dir url prefix github_project_url n
   _github_issues_held_head= _github_issues_held_fail=
   _github_issues_held_running= _github_issues_held_finishing=
   _github_issues_fetch_project "$BACKEND_PROJECT"
@@ -235,7 +243,7 @@ _github_issues_may_post() { # <id> <body-file>
 # backend_finish, with set -e on. Sets _github_issues_result.
 _github_issues_finish() { # <id> <stage> <kind> <action> <body> <why> <worktree>
   local id=$1 stage=$2 kind=$3 action=$4 body=$5 why=$6 wt=$7 record=$BACKEND_DIR/claims/$1
-  local n=${1##*-} sha rest code= res
+  local n=${1##*-} sha rest code= res ignored= unread="issue #${1##*-} cannot be read, so nothing was posted"
   _github_issues_held_finishing=1
   # publish would cut the whole reason down to these words, and drop what is added to it below
   [[ $why != "unreadable STATUS line:"* ]] || why="unreadable STATUS line"
@@ -256,7 +264,13 @@ _github_issues_finish() { # <id> <stage> <kind> <action> <body> <why> <worktree>
   fi
 
   github_issues_fetch_one "$BACKEND_PROJECT" "$n" ||
-    { _github_issues_keep "$id" "$body" "issue #$n cannot be read, so nothing was posted"; return 0; }
+    { _github_issues_keep "$id" "$body" "$unread"; return 0; }
+  # no copy on a project board: an ignored card gets one in the run's stage, on request
+  if [ -n "$BACKEND_GITHUB_PROJECT_URL" ] && ! ticket_find "$BACKEND_PROJECT" "$id" >/dev/null; then
+    ignored=yes
+    github_issues_fetch_one "$BACKEND_PROJECT" "$n" "$stage" ||
+      { _github_issues_keep "$id" "$body" "$unread"; return 0; }
+  fi
   if ! ticket_find "$BACKEND_PROJECT" "$id" >/dev/null; then
     _github_issues_keep "$id" "$body" "issue #$n was closed or opted out during the run, so nothing was posted"
     _github_issues_label "$n" remove sherpa:running && _github_issues_release "$id" || true
@@ -266,6 +280,8 @@ _github_issues_finish() { # <id> <stage> <kind> <action> <body> <why> <worktree>
   [ -z "$_github_issues_held_fail" ] || _github_issues_label "$n" remove sherpa:waiting ||
     { _github_issues_keep "$id" "$body" "$_github_issues_held_fail, so nothing was posted"; return 0; }
 
+  # closing is not for a run whose card does not count: a person has to look first
+  [ -z "$ignored" ] || [ "$kind" != done ] || kind=gate
   res=$(ticket_apply_result "$BACKEND_PROJECT" "$id" "$stage" "$kind" "$action" "$body") &&
     github_issues_publish "$BACKEND_PROJECT" "$n" "$stage" "$res" "$action" "$body" "$why" "$code" "$sha" ||
     { _github_issues_keep "$id" "$body" "the result could not be written; a later pass settles issue #$n"; return 0; }

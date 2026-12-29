@@ -14,10 +14,16 @@
 #   line of <why> are posted (without the line itself for an unreadable STATUS line).
 #   Then: gate or failed adds sherpa:waiting and removes sherpa:running; done closes the issue and
 #   removes the GITHUB_ISSUES_LABELS. Failures print one line on stderr.
+#   What to do next names stage labels, or, on a GitHub project board (backend.project), the column
+#   to move the card to. Answers and retries say to remove sherpa:waiting on both. No card is moved.
+#   A project board adds what to do when the card was moved during the run: after a gate or a failure,
+#   to move it out of its column and back in; after a done run, to close an issue that stays open.
 #   publish_finish reads the run's result back from GitHub and does the label and close steps that
 #   are left. It does not undo a maintainer: after a later stage label, or on an open issue with no
 #   stage label, it only removes sherpa:running; an issue a writer reopened is parked, not closed;
-#   it parks no closed issue, and after sherpa:waiting was set once it does not set it again.
+#   it parks no closed issue, and after sherpa:waiting was set once it does not set it again. On a
+#   project board the card stands for the stage label: a card a writer moved to Backlog or Done is
+#   opted out, and an open issue whose card is `ignored` (trust.sh) is parked, never closed.
 # Exit:   publish: 0 all written; 1 a bad argument, or a write failed and nothing after it was tried.
 #   publish_finish: 0 finished; 1 a write failed; 2 the run's result is not fully posted, nothing
 #   written; 3 the issue could not be read (or a bad argument), nothing written.
@@ -63,26 +69,36 @@ _github_issues_publish_comment() { # <i> <k> <text-file> <footer>
   [ -z "$4" ] || printf '%s\n' "$4"
 }
 
+# Reads the caller's github_project_url.
 _github_issues_publish_footer() { # <done|gate|failed> <action> <stage> <branch>
   local next= accept="close the issue" again='comment and remove the `sherpa:waiting` label'
+  local back='replace the stage label with `sherpa:shape`'
   if [ "$1" = done ]; then
-    printf 'This was the last stage: sherpa closes the issue.\n%s' "$_GITHUB_ISSUES_PUBLISH_CLOSE"
+    printf 'This was the last stage: sherpa closes the issue.\n'
+    # a card that does not count at recovery parks the issue instead
+    [ -z "${github_project_url:-}" ] || printf 'If it stays open, close it.\n'
+    printf '%s' "$_GITHUB_ISSUES_PUBLISH_CLOSE" # publish_finish reads it as the last line
     return 0
   fi
   case $3 in frame) next=shape ;; shape) next=implement ;; implement) next=analyze ;; esac
-  [ -z "$next" ] || accept="remove the \`sherpa:$3\` label, then add \`sherpa:$next\`"
+  if [ -n "${github_project_url:-}" ]; then
+    back='move the card to Shape' accept="move the card to Done, or close the issue"
+    [ -z "$next" ] || accept="move the card to ${next^}"
+  elif [ -n "$next" ]; then accept="remove the \`sherpa:$3\` label, then add \`sherpa:$next\`"; fi
   # after implement or analyze, a rerun of the same stage would not change the code
-  case $3 in implement | analyze) again='comment, then replace the stage label with `sherpa:shape`' ;; esac
+  case $3 in implement | analyze) again="comment, then $back" ;; esac
   case $2 in
     answers) printf 'Next: answer in a comment, then remove the `sherpa:waiting` label.' ;;
     fix)
       printf 'Next: fix the cause, then remove the `sherpa:waiting` label to run this stage again.'
-      [ "$3" != implement ] ||
-        printf ' If part of the work is done, replace the stage label with `sherpa:shape` instead.' ;;
+      [ "$3" != implement ] || printf ' If part of the work is done, %s instead.' "$back" ;;
     *)
       [ "$2" != review ] || printf 'The code to review is on branch `%s`.\n' "$4"
       printf 'Next: to accept, %s. To ask for changes, %s.' "$accept" "$again" ;;
   esac
+  # after such a move the card may not count, or be in that column already: the moves above do nothing
+  [ -z "${github_project_url:-}" ] ||
+    printf '\nIf the card was moved during this run and nothing starts, move it out of its column and back in.'
 }
 
 # Reads the caller's host, slug, n and tmp.
@@ -159,7 +175,7 @@ github_issues_publish_finish() {
     host=${url#https://}; host=${host%%/*}; slug=${url#https://*/}
     tmp=$(mktemp -d) || exit 3
     trap 'rm -rf "$tmp"' EXIT
-    github_issues_issue_read "$url" "$n" "$tmp/issue.json" &&
+    github_issues_issue_read "$url" "$n" "$tmp/issue.json" "$github_project_url" &&
       github_issues_replay "$url" "$tmp/issue.json" "$tmp/cache" "$tmp/out" all || exit 3
 
     local runs=() answers=() found= r
@@ -170,7 +186,7 @@ github_issues_publish_finish() {
     done
     [ -n "$found" ] || exit 2
 
-    stage_seq=0 waiting_seq=0 reopened_seq=0 state= staged=no
+    stage_seq=0 waiting_seq=0 reopened_seq=0 state= staged=no ignored=
     while read -r key value; do
       case $key in
         state) state=$value ;;
@@ -178,17 +194,21 @@ github_issues_publish_finish() {
         stage-seq) stage_seq=$((10#$value)) ;;
         waiting-seq | was-waiting-seq) waiting_seq=$((10#$value)) ;;
         reopened-seq) reopened_seq=$((10#$value)) ;;
+        ignored) ignored=$value ;;
       esac
     done <"$tmp/out/state"
     file=${part[$found ${total[$found]}]%.text}
     close=no park=yes
     [ "$(awk 'NF { line = $0 } END { print line }' "$file")" != "$_GITHUB_ISSUES_PUBLISH_CLOSE" ] || close=yes
+    # closing an issue makes GitHub move its card to Done as a bot: `ignored` says nothing then
+    [ "$state" = open ] || ignored=
     # a closed done run has its stage labels removed; anything else without one was opted out
     if [ "$stage_seq" -gt "${last[$found]}" ]; then close=no park=no
-    elif [ "$staged" = no ] && [ "$state" = open ]; then close=no park=no
+    elif [ "$staged" = no ] && [ "$state" = open ] && [ -z "$ignored" ]; then close=no park=no
     else
-      # reopened since the result: parked, not closed, or the stage would run again
-      [ "$reopened_seq" -lt "${last[$found]}" ] || close=no
+      # reopened since the result: parked, not closed, or the stage would run again. An ignored card
+      # parks too: the run is not lost, and a person looks before anything goes on
+      [ "$reopened_seq" -lt "${last[$found]}" ] && [ -z "$ignored" ] || close=no
       [ "$state" != closed ] && [ "$waiting_seq" -lt "${last[$found]}" ] || park=no
     fi
     if [ "$close" = yes ]; then _github_issues_publish_close || exit 1

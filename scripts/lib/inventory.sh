@@ -63,10 +63,16 @@
 #   settings_repository_url <url>  sets BACKEND_REPOSITORY to the https URL of a repository, without
 #                           a trailing "/" or ".git"; 1 with the reason in BACKEND_ERR, which never
 #                           holds the URL. A URL with a login or token (user:token@host) is refused.
-#   settings_backend <settings-file>  sets BACKEND_TYPE (local|github-issues) from `backend.type` and
-#                           BACKEND_REPOSITORY from `backend.repository` (github-issues only, else
-#                           empty). No file or no `backend` key means local. 1 with both empty and the
-#                           reason in BACKEND_ERR for invalid settings. Call it without a subshell.
+#   settings_github_project_url <url> <repository-url>  sets BACKEND_GITHUB_PROJECT_URL to the URL of
+#                           a GitHub project (https://<host>/users|orgs/<owner>/projects/<number>,
+#                           without a trailing "/") on the repository's host; 1 with the reason in
+#                           BACKEND_ERR, which never holds the URL. A view URL (/views/<n>) is refused.
+#   settings_backend <settings-file>  sets BACKEND_TYPE (local|github-issues|github-projects) from
+#                           `backend.type`, BACKEND_REPOSITORY from `backend.repository` (both GitHub
+#                           types, else empty) and BACKEND_GITHUB_PROJECT_URL from `backend.project`
+#                           (github-projects only, else empty). No file or no `backend` key means local.
+#                           1 with all three empty and the reason in BACKEND_ERR for invalid settings.
+#                           Call it without a subshell.
 #   BASE_TOOLS              the default --allowedTools list (comma separated).
 #   settings_tools <settings-file>  sets the array TOOLS from the `tools` list (empty when absent);
 #                           1 and an empty TOOLS when `tools` is not a list or an entry is not a
@@ -356,9 +362,28 @@ settings_repository_url() {
   return 1
 }
 
+settings_github_project_url() {
+  local u=${1%/} repository=${2#https://}
+  local re='^https://([A-Za-z0-9.-]+)/(users|orgs)/[A-Za-z0-9_-]+/projects/[1-9][0-9]*$'
+  BACKEND_GITHUB_PROJECT_URL= BACKEND_ERR=
+  case "$u" in
+    *@*) BACKEND_ERR="the URL must not carry a login or token (user:token@host)"; return 1 ;;
+    */projects/*/views/*) BACKEND_ERR="takes the project's URL without a view: remove /views/<number>"; return 1 ;;
+  esac
+  [[ $u =~ $re ]] || {
+    BACKEND_ERR="needs the URL of a GitHub project, like https://github.com/users/<login>/projects/<number> (or /orgs/<org>/)"
+    return 1
+  }
+  local host=${BASH_REMATCH[1]}
+  repository=${repository%%/*}
+  [ "${host,,}" = "${repository,,}" ] ||
+    { BACKEND_ERR="the project must be on the same host as backend.repository, $repository"; return 1; }
+  BACKEND_GITHUB_PROJECT_URL=$u
+}
+
 settings_backend() {
-  local conf=$1 kind type url
-  BACKEND_TYPE= BACKEND_REPOSITORY= BACKEND_ERR=
+  local conf=$1 kind type url github_project
+  BACKEND_TYPE= BACKEND_REPOSITORY= BACKEND_GITHUB_PROJECT_URL= BACKEND_ERR=
   if [ ! -e "$conf" ] && [ ! -L "$conf" ]; then BACKEND_TYPE=local; return 0; fi
   # "<document type> <type of backend, or none>"; explode follows aliases
   kind=$(yq 'explode(.) | type + " " + ((select(type == "!!map" and has("backend")) | .backend | type) // "none")' \
@@ -375,15 +400,24 @@ settings_backend() {
   type=$(yq 'explode(.) | .backend.type | select(type == "!!str")' "$conf" 2>/dev/null) || type=
   case "$type" in
     local) BACKEND_TYPE=local ;;
-    github-issues)
+    github-issues | github-projects)
       url=$(yq 'explode(.) | .backend.repository | select(type == "!!str")' "$conf" 2>/dev/null) || url=
-      [ -n "$url" ] || { BACKEND_ERR="settings.yaml: backend.type github-issues needs backend.repository"; return 1; }
+      [ -n "$url" ] || { BACKEND_ERR="settings.yaml: backend.type $type needs backend.repository"; return 1; }
       settings_repository_url "$url" || { BACKEND_ERR="settings.yaml: backend.repository: $BACKEND_ERR"; return 1; }
-      BACKEND_TYPE=github-issues ;;
-    "") BACKEND_ERR="settings.yaml: backend.type is missing (use local or github-issues)"; return 1 ;;
+      if [ "$type" = github-projects ]; then
+        github_project=$(yq 'explode(.) | .backend.project | select(type == "!!str")' "$conf" 2>/dev/null) || github_project=
+        if [ -z "$github_project" ]; then
+          BACKEND_REPOSITORY= BACKEND_ERR="settings.yaml: backend.type github-projects needs backend.project"
+          return 1
+        fi
+        settings_github_project_url "$github_project" "$BACKEND_REPOSITORY" ||
+          { BACKEND_REPOSITORY= BACKEND_ERR="settings.yaml: backend.project: $BACKEND_ERR"; return 1; }
+      fi
+      BACKEND_TYPE=$type ;;
+    "") BACKEND_ERR="settings.yaml: backend.type is missing (use local, github-issues or github-projects)"; return 1 ;;
     *)
       [[ $type =~ ^[A-Za-z0-9._-]+$ ]] && type=" '$type'" || type=
-      BACKEND_ERR="settings.yaml: unknown backend.type$type (use local or github-issues)"; return 1 ;;
+      BACKEND_ERR="settings.yaml: unknown backend.type$type (use local, github-issues or github-projects)"; return 1 ;;
   esac
 }
 

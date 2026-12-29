@@ -4,16 +4,20 @@
 #   github_issues_claim_holds <repository-url> <n> <record-file>
 #   github_issues_claim_drop <repository-url> <n> <sha>
 #   github_issues_claim_list <repository-url>
+#   github_issues_claim_stage <repository-url> <n> <sha>
 # Input:  a claim is the git ref refs/sherpa/claims/<n> in the issues repo; it exists only while one
 #   machine holds issue <n>. Git logs in through `gh auth git-credential` and never prompts.
 # Output: take writes <record-file> as one line, "<commit sha> <process group> <stage>", before it
-#   pushes. The commit is new each time, has no parent, and names only `sherpa`. take replaces any
-#   <record-file>, so settle an earlier one first. list prints one "<n> <sha>" line per claim.
+#   pushes. The commit is new each time, has no parent, and names only `sherpa`; its message says
+#   "stage <stage>", so another machine can tell what ran. take replaces any <record-file>, so settle
+#   an earlier one first. list prints one "<n> <sha>" line per claim. stage prints the <stage> the
+#   claim <sha> of issue <n> names.
 #   Failures print a reason on stderr.
 # Exit:   take: 0 taken, 1 not taken (the record is removed, unless GitHub could not be read to
 #   tell whether the push landed: then it is kept). holds: 0 the ref still equals the recorded sha,
 #   1 it does not or there is no record, 2 GitHub could not be read. drop: 0 deleted, 1 not (the ref
-#   is deleted only while it equals <sha>). list: 0, or 1 when GitHub could not be read.
+#   is deleted only while it equals <sha>). list: 0, or 1 when GitHub could not be read. stage: 0, or
+#   1 when GitHub could not be read, the claim is no longer <sha>, or it does not name exactly one stage.
 #   Sourced only; never run directly. Safe under set -euo pipefail.
 
 _github_issues_claim_git() { # <dir> <git args...>: git in <dir>, logged in through gh, never prompting
@@ -37,7 +41,7 @@ github_issues_claim_take() {
     nonce=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n') && [ ${#nonce} -eq 32 ] || exit 1
     export GIT_AUTHOR_NAME=sherpa GIT_AUTHOR_EMAIL=sherpa@sherpa.invalid GIT_AUTHOR_DATE="$(date +%s) +0000"
     export GIT_COMMITTER_NAME=sherpa GIT_COMMITTER_EMAIL=sherpa@sherpa.invalid GIT_COMMITTER_DATE=$GIT_AUTHOR_DATE
-    sha=$(_github_issues_claim_git "$tmp" commit-tree "$tree" -m "sherpa claim $nonce") || exit 1
+    sha=$(_github_issues_claim_git "$tmp" commit-tree "$tree" -m "sherpa claim $nonce" -m "stage $stage") || exit 1
     pgid=$(ps -o pgid= -p $$) || exit 1
     printf '%s %s %s\n' "$sha" "${pgid//[[:space:]]/}" "$stage" >"$record" || exit 1
 
@@ -79,4 +83,22 @@ github_issues_claim_list() {
     { echo "github-issues: cannot read the claims of $1" >&2; return 1; }
   # ls-remote matches a pattern against the end of a name, so keep exact names only
   awk '$2 ~ /^refs\/sherpa\/claims\/[1-9][0-9]*$/ { sub(/.*\//, "", $2); print $2, $1 }' <<<"$refs"
+}
+
+github_issues_claim_stage() {
+  ( url=$1 n=$2 sha=$3
+    tmp=$(mktemp -d) || exit 1
+    trap 'rm -rf "$tmp"' EXIT
+    _github_issues_claim_git "$tmp" init -q --bare . || exit 1
+    _github_issues_claim_git "$tmp" fetch -q "$url" "refs/sherpa/claims/$n" 2>/dev/null ||
+      { echo "github-issues: cannot read the claim of issue $n" >&2; exit 1; }
+    # the fetch brought the claim that is there now, so <sha> is missing when another replaced it
+    message=$(_github_issues_claim_git "$tmp" log -1 --format=%B "$sha" 2>/dev/null) ||
+      { echo "github-issues: the claim of issue $n changed meanwhile" >&2; exit 1; }
+    stage=$(sed -nE 's/^stage (frame|shape|implement|analyze)$/\1/p' <<<"$message")
+    # anyone who can push can write a claim: two such lines are not a stage
+    [[ $stage =~ ^(frame|shape|implement|analyze)$ ]] ||
+      { echo "github-issues: the claim of issue $n does not name one stage; once its machine is off," \
+        "delete refs/sherpa/claims/$n by hand" >&2; exit 1; }
+    echo "$stage" )
 }
