@@ -529,5 +529,80 @@ bash -c 'set -euo pipefail; source "$1"; github_issues_publish p 24 frame gate a
 assert_exit "strict shell: exit" "$rc" 0
 assert_eq "strict shell: stderr" "$(cat "$tmp/err")" ""
 
+# --- a GitHub project board: the next move is a column, and finish reads the card ---
+board=https://github.invalid/users/alice/projects/4
+printf 'backend:\n  type: github-projects\n  repository: %s\n  project: %s\n' "$url" "$board" >"$dir/settings.yaml"
+rm -f "$dir"/*/sherpa-o-r-[0-9]*.md
+card() { # <n> <column>: an issue whose card a writer moved there
+  issue "$1"; moved "$2" alice
+}
+moved() { # <column> <login> [User|Bot]: the card of the issue `issue` or `on` named is moved
+  printf '{"__typename":"ProjectV2ItemStatusChangedEvent","createdAt":"2026-01-01T10:01:00Z","actor":{"__typename":"%s","login":"%s"},"status":"%s","project":{"url":"%s"}}\n' \
+    "${3:-User}" "$2" "$1" "$board" >>"$fix/timeline"
+  printf '{"createdAt":"2026-01-01T10:00:00Z","isArchived":false,"project":{"url":"%s"},"fieldValueByName":{"name":"%s"}}\n' \
+    "$board" "$1" >"$fix/cards"
+}
+footer() { comments "$1"; tail -n "${2:-2}" "$tmp/c/$count"; } # <n> [<lines>]
+again_in=$'\nIf the card was moved during this run and nothing starts, move it out of its column and back in.'
+changes='To ask for changes, comment and remove the `sherpa:waiting` label.'
+back='To ask for changes, comment, then move the card to Shape.'
+for row in "Frame:move the card to Shape:$changes" "Shape:move the card to Implement:$changes" \
+  "Implement:move the card to Analyze:$back" "Analyze:move the card to Done, or close the issue:$back"; do
+  IFS=: read -r column accept again <<<"$row"
+  card 40 "$column"; put text
+  publish 40 "${column,,}" gate approval 40
+  assert_exit "project $column: exit" "$rc" 0
+  assert_eq "project $column: next" "$(footer 40)" "Next: to accept, $accept. $again$again_in"
+done
+card 40 Implement
+publish 40 implement failed fix 40 "it broke"
+assert_eq "project fix: next" "$(footer 40)" \
+  'Next: fix the cause, then remove the `sherpa:waiting` label to run this stage again. If part of the work is done, move the card to Shape instead.'"$again_in"
+card 40 Frame
+publish 40 frame gate answers 40
+assert_eq "project answers: next" "$(footer 40)" \
+  'Next: answer in a comment, then remove the `sherpa:waiting` label.'"$again_in"
+card 40 Analyze
+echo 1 >"$FAKE_GH_DIR/writes_left" # the comment only
+publish 40 analyze done decision 48
+rm "$FAKE_GH_DIR/writes_left"
+assert_eq "project done: footer" "$(footer 40 3)" \
+  $'This was the last stage: sherpa closes the issue.\nIf it stays open, close it.\n<!-- sherpa:then close -->'
+
+# a run whose result is posted and whose label steps are not done
+posted() { # <n> <column> <done|gate>
+  card "$1" "$2"; on "$1"; echo sherpa:running >"$fix/labels"; put text
+  echo 1 >"$FAKE_GH_DIR/writes_left"
+  publish "$1" "${2,,}" "$3" approval "$1"
+  rm "$FAKE_GH_DIR/writes_left"
+  assert_exit "posted $1: the step after the comment failed" "$rc" 1
+}
+parked="POST/labels DELETE/labels/sherpa:running "
+posted 41 Frame gate
+finish 41 41
+assert_eq "project finish: parks" "$(writes)" "$parked"
+posted 42 Frame gate; moved Shape github-project-automation Bot
+finish 42 42
+assert_eq "project finish, ignored card: parks" "$(writes)" "$parked"
+posted 43 Frame gate; moved Backlog alice
+finish 43 43
+assert_eq "project finish, withdrawn card: not parked" "$(writes)" "DELETE/labels/sherpa:running "
+posted 44 Frame gate; moved Shape alice
+finish 44 44
+assert_eq "project finish, a later move: not parked" "$(writes)" "DELETE/labels/sherpa:running "
+posted 45 Analyze done; moved Frame mallory
+finish 45 45
+assert_eq "project finish, ignored card, done: parked, not closed" "$(writes) $(open_state 45)" "$parked OPEN"
+posted 46 Analyze done; moved Done github-project-automation Bot
+sed 's/"state":"OPEN"/"state":"CLOSED"/' "$fix/issue.json" >"$fix/issue.new"; mv "$fix/issue.new" "$fix/issue.json"
+finish 46 46
+assert_contains "project finish, closed: not parked, labels removed" "$(writes)" "PATCH DELETE/labels/sherpa:frame"
+assert_not_contains "project finish, closed: no waiting" "$(writes)" "POST/labels"
+posted 47 Frame gate
+sed 's/"name":"Frame"/"name":"Framing"/' "$fix/cards" >"$fix/cards.new"; mv "$fix/cards.new" "$fix/cards"
+finish 47 47
+assert_exit "project finish, unknown column: exit" "$rc" 3
+assert_eq "project finish, unknown column: nothing written" "$(writes)" ""
+
 if [ "$fail" -eq 0 ]; then echo "PASS: all publish cases"; else echo "FAILED"; fi
 exit "$fail"

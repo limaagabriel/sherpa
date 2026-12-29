@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
 # Usage: symlink as `gh`, first on PATH, with FAKE_GH_DIR set. Answers only what the tests need:
 #   gh auth status --hostname <host>
+#   gh fake move <owner>/<repo> <n> <project-url> <column> <login> [User|Bot]
+#   gh fake close <owner>/<repo> <n>        not gh: what a person or an app does on GitHub. move puts
+#                                           the issue's card on the project (added when it has none)
+#                                           in <column> and appends the move to the timeline; close
+#                                           closes the issue. Both run the project's workflows below.
+#                                           Neither is in writes.log.
+#   gh project ...                          always fails; in writes.log as "PROJECT <args>"
 #   gh api [--hostname <host>] [--method <method>] [--paginate] [-f <key>=<value>]... <path>
 #     [-F <key>=@<file>]                    the value is the file's content
 #     GET user, repos/<o>/<r>, repos/<o>/<r>/collaborators/<user>/permission,
@@ -39,6 +46,11 @@
 #   repos/<owner>/<repo>/issues/<n>/labels      the labels it carries now, one per line. The issue is
 #                                           listed while issue.json says OPEN and one matches
 #   projects/users|orgs/<owner>/<n>/        the project exists when the folder does
+#   projects/.../item_closed                exists: the workflow "Item closed": closing an issue moves
+#                                           its card to Done, by the Bot github-project-automation
+#   projects/.../auto_close                 exists: the workflow "Auto-close issue": moving a card to
+#                                           Done closes its issue (on GitHub by the mover, in an event
+#                                           this fake does not keep, as no query asks for it)
 #   projects/.../columns                    one Status column name per line (no file = no field)
 #   projects/.../items                      one GraphQL items node per line, in board order
 #   projects/.../page_size                  cards per page (default 100)
@@ -75,6 +87,41 @@ label() { # <name>
   printf '{"id":1,"name":%s,"color":"ededed","default":false,"description":""}' "$(json "$1")"
 }
 
+project_dir() { # <project-url>
+  [[ $1 =~ /(users|orgs)/([^/]+)/projects/([0-9]+)$ ]] || die "not a project URL: $1"
+  echo "$state/projects/${BASH_REMATCH[1]}/${BASH_REMATCH[2]}/${BASH_REMATCH[3]}"
+}
+# Both read the caller's slug, n and issue.
+set_card() { # <project-url> <column>: the card and the project's list of cards
+  local dir added=2026-01-01T10:00:00Z open=OPEN
+  dir=$(project_dir "$1")
+  [ ! -f "$issue/cards" ] || added=$(sed -n 's/.*"createdAt":"\([^"]*\)".*/\1/p' "$issue/cards")
+  ! grep -q '"state":"CLOSED"' "$issue/issue.json" || open=CLOSED
+  printf '{"createdAt":"%s","isArchived":false,"project":{"url":"%s"},"fieldValueByName":{"name":"%s"}}\n' \
+    "$added" "$1" "$2" >"$issue/cards"
+  grep -v "\"content\":{\"number\":$n,.*\"nameWithOwner\":\"$slug\"" "$dir/items" >"$dir/items.new" 2>/dev/null || true
+  printf '{"type":"ISSUE","isArchived":false,"fieldValueByName":{"name":"%s"},"content":{"number":%s,"state":"%s","repository":{"nameWithOwner":"%s"}}}\n' \
+    "$2" "$n" "$open" "$slug" >>"$dir/items.new"
+  mv "$dir/items.new" "$dir/items"
+}
+move_card() { # <project-url> <column> <login> <actor type>
+  set_card "$1" "$2"
+  printf '{"__typename":"ProjectV2ItemStatusChangedEvent","createdAt":"%s","actor":{"__typename":"%s","login":"%s"},"status":"%s","project":{"url":"%s"}}\n' \
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$4" "$3" "$2" "$1" >>"$issue/timeline"
+}
+close_now() { # closes an open issue, then "Item closed" on each project that has it on
+  local url column
+  grep -q '"state":"OPEN"' "$issue/issue.json" || return 0
+  sed 's/"state":"OPEN"/"state":"CLOSED"/' "$issue/issue.json" >"$issue/issue.new"
+  mv "$issue/issue.new" "$issue/issue.json"
+  [ -f "$issue/cards" ] || return 0
+  url=$(sed -n 's/.*"project":{"url":"\([^"]*\)".*/\1/p' "$issue/cards")
+  column=$(sed -n 's/.*"fieldValueByName":{"name":"\([^"]*\)".*/\1/p' "$issue/cards")
+  set_card "$url" "$column" # the list says CLOSED, whatever the workflow does
+  [ ! -f "$(project_dir "$url")/item_closed" ] || [ "${column,,}" = done ] ||
+    move_card "$url" Done github-project-automation Bot
+}
+
 host=github.com method= path= fields=() paginate=0
 cmd=${1:-}; [ $# -eq 0 ] || shift
 case $cmd in
@@ -82,6 +129,20 @@ case $cmd in
     [ "${1:-} ${2:-}" = "status --hostname" ] && [ $# -eq 3 ] || die "unsupported: auth $*"
     logged_in "$3" || die "not logged in to $3"
     exit 0 ;;
+  fake)
+    slug=${2:-} n=${3:-} issue=$state/repos/${2:-}/issues/${3:-}
+    [ -d "$issue" ] || die "no issue: $*"
+    case "${1:-} $#" in
+      "move 6" | "move 7")
+        move_card "$4" "$5" "$6" "${7:-User}"
+        [ "${5,,}" != done ] || [ ! -f "$(project_dir "$4")/auto_close" ] || close_now ;;
+      "close 3") close_now ;;
+      *) die "unsupported: fake $*" ;;
+    esac
+    exit 0 ;;
+  project)
+    printf 'PROJECT %s\n' "$*" >>"$state/writes.log"
+    die "unsupported command: project" ;;
   api) ;;
   *) die "unsupported command: $cmd" ;;
 esac
@@ -260,8 +321,8 @@ case "$method $rest" in
     printf '[]' ;;
   "PATCH issues/"*)
     [ "$(field state)" = closed ] || http_error 422 "Validation Failed"
-    sed 's/"state":"OPEN"/"state":"CLOSED"/' "$issue/issue.json" >"$issue/issue.new"
-    mv "$issue/issue.new" "$issue/issue.json"
+    n=${issue##*/} slug=$owner/$name
+    close_now
     printf '{"state":"closed"}' ;;
   "GET ")
     admin=false push=false

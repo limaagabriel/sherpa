@@ -202,12 +202,6 @@ case_github-project-board() {
   assert_not_contains "project board: no old copy" "$out" "Stale"
   assert_not_contains "project board: no old board" "$out" "the old board"
 
-  # the loop cannot run this type yet
-  run A loop p --once
-  assert_exit "project loop: exit" "$rc" 2
-  assert_contains "project loop: reason" "$err" "backend type 'github-projects' has no backend.sh"
-  assert_eq "project loop: no run" "$(cat "$C/runs")" ""
-
   echo "the old board" >"$P/board.md"; before=$(snapshot)
   printf '%s\n' Backlog Framing Shape Implement Analyze Done >"$github_project/columns"
   run A board p

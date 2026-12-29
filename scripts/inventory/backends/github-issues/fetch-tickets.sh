@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Usage: source scripts/inventory/backends/github-issues/fetch-tickets.sh
 #   github_issues_fetch_all <project>
-#   github_issues_fetch_one <project> <n>
+#   github_issues_fetch_one <project> <n> [<keep-stage>]
 #   github_issues_is_queued <project> <n> <stage>
 # Writes GitHub issues as ordinary ticket files, so ticket_state, the board and the agents read them
 # like local ones. The issue stays the source: each fetch replaces the copy.
@@ -16,7 +16,11 @@
 # Output: <project dir>/<stage>/sherpa-<owner>-<repo>-<n>.md (lowercase), one per set stage label
 #   (on a project: for the card's column), so two labels give two copies, which ticket_state calls
 #   bad. An issue whose card does not count (`ignored` in trust.sh) gets no copy and is named on
-#   stderr with its column and the way out. A copy holds:
+#   stderr with its column and the way out. <keep-stage> (frame|shape|implement|analyze) is for a run
+#   that is being finished or settled: an ignored card of an open issue then gets a stub in that
+#   stage, and no line: "# Issue #<n>" and, while it waits, parked and actionNeeded. It holds none of
+#   the issue's text, which no move vouches for. It changes nothing for a closed or withdrawn one.
+#   A copy holds:
 #     front matter  code: "<commit>", the last one a result records; parked: <stage> and
 #                   actionNeeded only while the issue waits: the newest result's action when that
 #                   result came after the last stage label and before the waiting, else decision
@@ -161,7 +165,7 @@ _github_issues_fetch_text() {
 # Writes <work-dir>/new/<stage>/<id>.md for each set stage of one issue; nothing when it is closed or
 # not a ticket. <work-dir> serves one pass: it keeps the permission answers. Reads the caller's
 # github_project_url.
-_github_issues_fetch_build() { # <repository-url> <n> <work-dir> <id>
+_github_issues_fetch_build() { # <repository-url> <n> <work-dir> <id> [<keep-stage>]
   local url=$1 n=$2 work=$3 id=$4 out=$3/issue-$2
   local key value state= waiting=no stage_seq=0 waiting_seq=0 stages=() ignored=
   github_issues_issue_read "$url" "$n" "$work/$n.json" "$github_project_url" &&
@@ -176,7 +180,10 @@ _github_issues_fetch_build() { # <repository-url> <n> <work-dir> <id>
       ignored) ignored=$value ;;
     esac
   done <"$out/state"
-  [ "$state" != open ] || [ -z "$ignored" ] || _github_issues_fetch_ignored "$n" "$work/$n.json" "$ignored"
+  if [ "$state" = open ] && [ -n "$ignored" ]; then
+    if [ -n "${5:-}" ]; then _github_issues_fetch_stub "$5"; return; fi
+    _github_issues_fetch_ignored "$n" "$work/$n.json" "$ignored"
+  fi
   [ "$state" = open ] && [ ${#stages[@]} -gt 0 ] || return 0
 
   local file line s run i k seq sec runs=() answers=()
@@ -227,6 +234,14 @@ _github_issues_fetch_build() { # <repository-url> <n> <work-dir> <id>
       cat "$out/text"
     } >"$work/new/$stage/$id.md" || return 1
   done
+}
+
+# Reads the caller's n, id, work and waiting.
+_github_issues_fetch_stub() { # <stage>
+  mkdir -p "$work/new/$1" || return 1
+  { [ "$waiting" != yes ] || printf -- '---\nparked: %s\nactionNeeded: decision\n---\n' "$1"
+    printf '# Issue #%s\n' "$n"
+  } >"$work/new/$1/$id.md"
 }
 
 # Names an issue whose card does not count. Reads the caller's github_project_url.
@@ -296,7 +311,8 @@ github_issues_fetch_one() {
     id=$prefix$n
     tmp=$(mktemp -d "$dir/.fetch.XXXXXX") || exit 1
     trap 'rm -rf "$tmp"' EXIT
-    if claims=$(github_issues_claim_list "$url") && _github_issues_fetch_build "$url" "$n" "$tmp" "$id"; then
+    if claims=$(github_issues_claim_list "$url") &&
+      _github_issues_fetch_build "$url" "$n" "$tmp" "$id" "${3:-}"; then
       { grep -vxF -- "$id" "$dir/claimed" 2>/dev/null || true
         ! grep -q "^$n " <<<"$claims" || echo "$id"; } >"$tmp/claimed"
       mv -f "$tmp/claimed" "$dir/claimed" && _github_issues_fetch_remove "$dir" "$id" &&

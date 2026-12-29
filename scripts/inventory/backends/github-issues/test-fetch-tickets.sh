@@ -464,5 +464,19 @@ assert_eq "project, strict shell: stderr" "$(cat "$tmp/err")" ""
 assert_eq "project, strict shell: count" "$(strict github_project_card_count "$board")" 1
 assert_eq "no leftovers on a project board" "$(find "$dir" -name '.fetch.*')" ""
 
+# a run that is being finished keeps its stage on an ignored card, with none of the issue's text
+keep() { rc=0; github_issues_fetch_one p 1 shape 2>"$tmp/err" || rc=$?; assert_exit "keep $1: exit" "$rc" 0; }
+good; rm "$fix/cards"; dragged 1 Frame mallory; keep ignored
+assert_eq "keep ignored: stub" "$(cat "$dir/shape/sherpa-o-r-1.md")" "# Issue #1"
+assert_eq "keep ignored: quiet" "$(cat "$tmp/err")" ""
+assert_eq "keep ignored: one copy" "$(ls "$dir"/*/sherpa-o-r-1.md | wc -l)" 1
+label sherpa:waiting; keep "ignored and waiting"
+assert_eq "keep ignored and waiting: parked" "$(ticket_get "$dir/shape/sherpa-o-r-1.md" parked)" shape
+good; dragged 1 Backlog; keep withdrawn
+assert_eq "keep withdrawn: no copy" "$(ls "$dir"/*/sherpa-o-r-1.md 2>/dev/null)" ""
+good; dragged 1 Frame mallory
+sed -i.bak 's/"state":"OPEN"/"state":"CLOSED"/' "$fix/issue.json"; keep closed
+assert_eq "keep closed: no copy" "$(ls "$dir"/*/sherpa-o-r-1.md 2>/dev/null)" ""
+
 [ "$fail" -eq 0 ] && echo "PASS: all fetch cases" || echo "FAILED"
 exit "$fail"

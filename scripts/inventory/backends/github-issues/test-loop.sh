@@ -4,7 +4,8 @@
 # Input:  none; each case gets two machines (config folder and code clone each), one fake GitHub
 #   (fake-gh.sh) and local bare repos for the claims and the code, all under one temp folder with
 #   its own HOME and git config. Runs run.sh as `sherpa loop` does, one process group per pass.
-#   Needs git, yq, ps. Never touches the network.
+#   The project-* cases turn both machines to a GitHub project board (on_project); each of those
+#   also fails on a write that could set a card's Status. Needs git, yq, ps. Never touches the network.
 # Output: "PASS: all loop cases" or FAIL lines, each with its case, plus "FAILED".
 # Exit:   0 when every case passes, 1 otherwise.
 set -u
@@ -1034,6 +1035,295 @@ case_crash-push-refused() {
   nothing_held "refused in recovery" A
 }
 
+# ---------------------------------------------------------------- a GitHub project board
+
+export board_url=https://github.invalid/users/alice/projects/4
+on_project() { # turns the case's world to a project board with both of GitHub's workflows on
+  local m conf
+  github_project=$FAKE_GH_DIR/projects/users/alice/4
+  mkdir -p "$github_project"
+  printf '%s\n' Backlog Frame Shape Implement Analyze Done >"$github_project/columns"
+  : >"$github_project/items"; : >"$github_project/item_closed"; : >"$github_project/auto_close"
+  for m in A B; do
+    conf=$C/$m/config/inventory/p/settings.yaml
+    { printf 'backend:\n  type: github-projects\n  project: %s\n' "$board_url"; sed '1,2d' "$conf"; } >"$conf.new"
+    mv "$conf.new" "$conf"
+  done
+}
+drag() { gh fake move o/r "$1" "$board_url" "$2" "${3:-alice}" "${4:-User}"; } # <n> <column> [<login> [<type>]]
+export -f drag
+card() { issue "$1"; drag "$1" "$2"; } # <n> <column>: an issue whose card a writer moved there
+card_column() { sed -n 's/.*"fieldValueByName":{"name":"\([^"]*\)".*/\1/p' "$gh/issues/$1/cards"; }
+# the loop writes in the repository only: a Status write is a GraphQL mutation or `gh project`
+outside_writes() { grep -E '^(POST|PUT|PATCH|DELETE|PROJECT) ' "$FAKE_GH_DIR/writes.log" | grep -vE '^[A-Z]+ repos/' || true; }
+idle() { # <label> <machine>: one more pass runs and writes nothing
+  local writes ran
+  writes=$(cat "$FAKE_GH_DIR/writes.log") ran=$(runs)
+  pass "$2"
+  assert_exit "$1: idle pass" "$rc" 0
+  assert_eq "$1: idle line" "$(cat "$C/out-$2")" ""
+  assert_eq "$1: idle writes" "$(cat "$FAKE_GH_DIR/writes.log")" "$writes"
+  assert_eq "$1: idle runs" "$(runs)" "$ran"
+}
+parked() { # <label> <results>: the result is on the issue, which waits and is open; nothing is held
+  assert_eq "$1: results" "$(results 1)" "$2 "
+  assert_eq "$1: labels" "$(labels 1)" "sherpa:waiting "
+  assert_eq "$1: state" "$(state 1)" OPEN
+  nothing_held "$1" A
+}
+again_in='If the card was moved during this run and nothing starts, move it out of its column and back in.'
+move_as() { # <writer|bot|outsider> <column>: the line that moves card 1
+  case $1 in
+    writer) echo "drag 1 $2" ;;
+    bot) echo "drag 1 $2 github-project-automation Bot" ;;
+    outsider) echo "drag 1 $2 mallory" ;;
+  esac
+}
+
+case_project-status-check() { # the check of every project case can fail
+  on_project
+  assert_eq "nothing yet" "$(outside_writes)" ""
+  gh api --hostname github.invalid graphql -f query='mutation{updateProjectV2ItemFieldValue{id}}' >/dev/null 2>&1
+  gh project item-edit >/dev/null 2>&1
+  assert_eq "both are seen" "$(outside_writes | awk '{ print $1 }' | tr '\n' ' ')" "POST PROJECT "
+  : >"$FAKE_GH_DIR/writes.log"
+}
+case_project-backlog() {
+  on_project
+  card 1 Backlog
+  pass A
+  assert_exit "exit" "$rc" 0
+  assert_eq "quiet" "$(cat "$C/out-A")$(cat "$C/err-A")$(runs)$(claims)" ""
+  assert_eq "no write" "$(cat "$FAKE_GH_DIR/writes.log")" ""
+}
+case_project-stages() { # Frame to closed, with a stop at each gate
+  on_project
+  card 1 Frame
+  pass A
+  assert_eq "frame: line" "$(cat "$C/out-A")" "TICKET p/sherpa-o-r-1 frame: gate"
+  assert_eq "frame: quiet" "$(cat "$C/err-A")" ""
+  parked frame "frame:1/1"
+  assert_contains "frame: next" "$(posted 1)" \
+    'Next: to accept, move the card to Shape. To ask for changes, comment and remove the `sherpa:waiting` label.'
+  idle frame B
+
+  drag 1 Shape; pass B
+  assert_eq "shape: line" "$(cat "$C/out-B")" "TICKET p/sherpa-o-r-1 shape: gate"
+  given 2 shape frame
+  assert_contains "shape: next" "$(posted 1)" 'Next: to accept, move the card to Implement.'
+  idle shape A
+
+  drag 1 Implement; pass A
+  assert_eq "implement: line" "$(cat "$C/out-A")" "TICKET p/sherpa-o-r-1 implement: gate"
+  given 3 implement frame plan
+  assert_contains "implement: next" "$(posted 1)" \
+    'Next: to accept, move the card to Analyze. To ask for changes, comment, then move the card to Shape.'
+  idle implement B
+
+  drag 1 Analyze; pass B
+  assert_eq "analyze: line" "$(cat "$C/out-B")" "TICKET p/sherpa-o-r-1 analyze: done"
+  given 4 analyze frame plan implementation
+  assert_eq "closed" "$(state 1)" CLOSED
+  assert_eq "closed: the workflow moved the card" "$(card_column 1)" Done
+  assert_eq "closed: labels" "$(labels 1)" ""
+  assert_eq "results" "$(results 1)" "frame:1/1 plan:1/1 implementation:1/1 analysis:1/1 "
+  assert_eq "runs" "$(runs)" "A frame B shape A implement B analyze "
+  nothing_held closed B
+  idle closed A
+  assert_eq "closed: no warning" "$(cat "$C/err-A")" ""
+}
+case_project-outsiders() { # a bot's and a non-writer's moves start nothing
+  on_project
+  issue 1; drag 1 Frame github-project-automation Bot
+  issue 2; drag 2 Frame mallory
+  card 3 Frame; drag 3 Shape github-project-automation Bot
+  pass A
+  assert_exit "exit" "$rc" 0
+  assert_eq "nothing runs" "$(runs)$(claims)" ""
+  assert_eq "no write" "$(cat "$FAKE_GH_DIR/writes.log")" ""
+  assert_contains "named" "$(cat "$C/err-A")" \
+    "issue #1 is ignored in the column Frame: the last move of the card was not made by a writer"
+}
+case_project-moved-run() { # <writer|bot|outsider> <frame|analyze>: the card moves during a run
+  local stage=$2 column=Frame results=frame:1/1
+  [ "$stage" = frame ] || { column=Analyze results=analysis:1/1; }
+  on_project
+  card 1 "$column"
+  move_as "$1" Shape | agent "$stage"
+  pass A
+  assert_eq "line" "$(cat "$C/out-A")" "TICKET p/sherpa-o-r-1 $stage: gate"
+  parked "posted and parked" "$results"
+  [ "$1" = writer ] || assert_contains "named" "$(cat "$C/err-A")" "issue #1 is ignored in the column Shape"
+  assert_contains "the way out is posted" "$(posted 1)" "$again_in"
+  idle moved B
+  [ "$stage" = frame ] || return 0
+  rm "$C/agent-frame"
+  drag 1 Backlog; drag 1 Shape; pass B
+  assert_eq "a writer's move starts it" "$(runs)" "A frame B shape "
+}
+case_project-withdrawn-run() { # <Backlog|Done>: a writer takes the card out during a run
+  on_project
+  card 1 Implement
+  [ "$1" = Backlog ] || rm "$github_project/auto_close"
+  echo "drag 1 $1" | agent implement
+  pass A
+  failed_line "withdrawn"
+  assert_eq "nothing posted" "$(results 1)" ""
+  assert_eq "labels" "$(labels 1)" ""
+  assert_eq "state" "$(state 1)" OPEN
+  assert_contains "said" "$(cat "$C/err-A")" "was closed or opted out during the run, so nothing was posted"
+  assert_not_contains "no warning" "$(cat "$C/err-A")" "is ignored"
+  kept withdrawn sherpa-o-r-1.lost-output.txt
+  nothing_held withdrawn A
+  idle withdrawn A
+}
+case_project-closed-run() { # closed during the run: the workflow's move does not count
+  on_project
+  card 1 Implement
+  echo 'gh fake close o/r 1' | agent implement
+  pass A
+  failed_line "closed"
+  assert_eq "the card moved" "$(card_column 1)" Done
+  assert_eq "nothing posted" "$(results 1)" ""
+  assert_eq "labels" "$(labels 1)" ""
+  assert_not_contains "no warning" "$(cat "$C/err-A")" "is ignored"
+  nothing_held closed A
+  idle closed A
+  assert_eq "no warning later" "$(cat "$C/err-A")" ""
+}
+case_project-send-back() {
+  on_project
+  card 1 Implement
+  pass A
+  parked implement "implementation:1/1"
+  comment 1 "please change it"; drag 1 Shape; pass B
+  assert_eq "line" "$(cat "$C/out-B")" "TICKET p/sherpa-o-r-1 shape: gate"
+  assert_contains "the request" "$(cat "$C/seen/2")" "please change it"
+  parked shape "implementation:1/1 plan:1/1"
+}
+case_project-analyze-gate() { # <on|off>: then the card goes to Done, with auto-close on or off
+  on_project
+  [ "$1" = on ] || rm "$github_project/auto_close"
+  card 1 Analyze
+  echo status=GATE | agent analyze
+  pass A
+  parked analyze "analysis:1/1"
+  assert_contains "next" "$(posted 1)" \
+    'Next: to accept, move the card to Done, or close the issue. To ask for changes, comment, then move the card to Shape.'
+  drag 1 Done
+  assert_eq "state" "$(state 1)" "$([ "$1" = on ] && echo CLOSED || echo OPEN)"
+  idle "in Done" B
+  assert_eq "no warning" "$(cat "$C/err-B")" ""
+}
+case_project-item-closed-off() { # no workflow moves the card of a closed issue
+  on_project
+  rm "$github_project/item_closed"
+  card 1 Analyze
+  pass A
+  assert_eq "line" "$(cat "$C/out-A")" "TICKET p/sherpa-o-r-1 analyze: done"
+  assert_eq "closed, the card stays" "$(state 1) $(card_column 1)" "CLOSED Analyze"
+  idle closed A
+}
+case_project-begin-ignored() { # ignored between the list and the claim
+  on_project
+  card 1 Frame
+  at "before 1" <<'A'
+drag 1 Frame github-project-automation Bot
+A
+  pass A; calm
+  assert_exit "exit" "$rc" 0
+  assert_eq "no run" "$(runs)$(cat "$C/out-A")" ""
+  assert_eq "no issue write" "$(nwrites)$(labels 1)" "0"
+  nothing_held skipped A
+}
+# <none|bot|outsider|Backlog> <frame|analyze>: killed with the result posted and nothing done after it;
+# the card moves before the next pass
+case_project-crash-posted() {
+  local stage=$2 column=Frame results=frame:1/1
+  [ "$stage" = frame ] || { column=Analyze results=analysis:1/1; }
+  on_project
+  card 1 "$column"
+  # the writes: claim, -waiting, +running, then the comment (no commit, so no push)
+  at "after 4" < <(stop_group KILL)
+  pass A
+  assert_exit "killed" "$rc" 137
+  gone "$(group_of A)"
+  assert_contains "killed after the comment" "$(tail -n 1 "$C/seq")" "gh POST repos/o/r/issues/1/comments"
+  calm
+  assert_eq "not parked yet" "$(labels 1)" "sherpa:running "
+  case $1 in
+    bot | outsider) eval "$(move_as "$1" Shape)" ;;
+    Backlog) drag 1 Backlog ;;
+  esac
+  pass A
+  assert_exit "next pass" "$rc" 0
+  if [ "$1 $stage" = "none analyze" ]; then
+    assert_eq "closed: state and labels" "$(state 1)$(labels 1)" CLOSED
+    nothing_held "closed" A
+  elif [ "$1" != Backlog ]; then
+    parked "recovered" "$results"
+    [ "$stage" != analyze ] || assert_contains "the way out is posted" "$(posted 1)" "If it stays open, close it."
+  else
+    assert_eq "opted out: labels" "$(labels 1)" ""
+    assert_eq "opted out: results" "$(results 1)" "$results "
+    nothing_held "opted out" A
+  fi
+  assert_eq "ran once" "$(runs)" "A $stage "
+  idle recovered A
+}
+case_project-crash-unposted() { # <bot|closed|Backlog>: moved or closed, then killed during the run
+  on_project
+  card 1 Frame
+  { case $1 in
+      bot) move_as bot Shape ;;
+      closed) echo 'gh fake close o/r 1' ;;
+      Backlog) echo 'drag 1 Backlog' ;;
+    esac
+    echo 'kill -KILL -- -"$(cat "$CASE/pg-$MACHINE")"'; } | agent frame
+  pass A
+  assert_exit "killed" "$rc" 137
+  gone "$(group_of A)"
+  pass A
+  assert_exit "next pass" "$rc" 0
+  if [ "$1" = bot ]; then
+    parked "notice" "last-run:1/1"
+    assert_contains "notice" "$(posted 1)" "the loop stopped during this run"
+    assert_contains "the way out is posted" "$(posted 1)" "$again_in"
+  else
+    assert_eq "nothing posted" "$(results 1)" ""
+    assert_eq "labels" "$(labels 1)" ""
+    nothing_held "given up" A
+  fi
+  idle recovered A
+}
+case_project-renamed-column() { # renamed during the run, then restored
+  on_project
+  card 1 Frame
+  agent frame <<'A'
+p=$FAKE_GH_DIR/projects/users/alice/4
+for f in "$p/columns" "$p/items" "$FAKE_GH_DIR/repos/o/r/issues/1/cards"; do
+  sed 's/^Frame$/Framing/; s/"name":"Frame"/"name":"Framing"/' "$f" >"$f.new"; mv "$f.new" "$f"
+done
+A
+  pass A
+  assert_eq "line" "$(cat "$C/out-A")" "TICKET p/sherpa-o-r-1 frame: failed"
+  assert_eq "nothing posted" "$(results 1)" ""
+  assert_eq "claim kept" "$(claims)$(records A)" "1 sherpa-o-r-1 "
+  pass A
+  assert_exit "still renamed: exit" "$rc" 1
+  assert_contains "still renamed: named" "$(cat "$C/err-A")" "the run of sherpa-o-r-1 is not settled yet"
+  assert_eq "still renamed: kept" "$(claims)$(results 1)" "1 "
+  local p=$github_project f
+  for f in "$p/columns" "$p/items" "$gh/issues/1/cards"; do
+    sed 's/Framing/Frame/' "$f" >"$f.new"; mv "$f.new" "$f"
+  done
+  pass A
+  assert_exit "restored: exit" "$rc" 0
+  parked restored "last-run:1/1"
+  assert_eq "ran once" "$(runs)" "A frame "
+  idle restored A
+}
+
 # ---------------------------------------------------------------- the harness
 
 setup_top() {
@@ -1124,6 +1414,13 @@ CASES+=(kill:done:after:12)
 for i in 1 2 3 4 5 6; do CASES+=("rekill:4:before:$i"); done
 for i in 1 2 3; do CASES+=("rekill:7:before:$i"); done
 CASES+=(rekill:4:after:6 rekill:7:after:3)
+CASES+=(project-status-check project-backlog project-stages project-outsiders project-send-back
+  project-closed-run project-item-closed-off project-begin-ignored project-renamed-column
+  project-withdrawn-run:Backlog project-withdrawn-run:Done project-analyze-gate:on project-analyze-gate:off
+  project-crash-unposted:bot project-crash-unposted:closed project-crash-unposted:Backlog)
+for i in writer bot outsider; do CASES+=("project-moved-run:$i:frame" "project-moved-run:$i:analyze"); done
+for i in none bot outsider Backlog; do CASES+=("project-crash-posted:$i:frame"); done
+CASES+=(project-crash-posted:none:analyze project-crash-posted:bot:analyze)
 [ $# -eq 0 ] || [ "$1" = --case ] || CASES=("$@")
 
 if [ "${1:-}" = --case ]; then
@@ -1132,6 +1429,7 @@ if [ "${1:-}" = --case ]; then
   world "${2//[: ]/-}"
   trap finish_case EXIT
   "case_${spec[0]}" ${spec[@]+"${spec[@]:1}"}
+  [ -z "${github_project:-}" ] || assert_eq "no write of a card's Status" "$(outside_writes)" ""
   [ "$fail" = 0 ] && : >"$C/ok"
   exit "$fail"
 fi
