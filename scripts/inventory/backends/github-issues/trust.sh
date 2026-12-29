@@ -2,6 +2,7 @@
 # Usage: source scripts/inventory/backends/github-issues/trust.sh
 #   github_issues_issue_read <repository-url> <n> <json-file> [<github-project-url>]
 #   github_issues_replay <repository-url> <json-file> <cache-dir> <out-dir> [all]
+#   github_issues_way_out <ignored-reason> [<column>]
 # Decides what counts on an issue: anyone can comment and Triage users can label, but only a writer
 # (an account with write or admin permission, as of today) moves a ticket or vouches for text.
 # A ticket is moved by stage labels, or, when read got a GitHub project URL, by the column of the
@@ -12,8 +13,10 @@
 #   {"issue":{...},"timeline":[...]} as GitHub's GraphQL API names it. With a project URL it also
 #   asks for the card moves and issue.projectItems, and adds "github_project":<url>.
 #   replay takes that file. <cache-dir> keeps the permission answers: use a new one for each pass.
-#   <out-dir> must not exist. Needs gh and yq.
-# Output: read writes <json-file>. replay creates <out-dir>:
+#   <out-dir> must not exist. way_out takes the reason of an `ignored` line and the card's column,
+#   empty when the card has none or the caller does not know it. Needs gh and yq.
+# Output: way_out prints what a writer does so that such a card counts again. read writes
+#   <json-file>. replay creates <out-dir>:
 #   state            one "<key> <value>" per line: `state` open|closed, one `stage`
 #                    frame|shape|implement|analyze per set stage label, or the one the card is in
 #                    (no line = not a ticket), `waiting` yes|no, `stage-seq` (the last time a stage
@@ -213,6 +216,21 @@ _github_issues_trust_github_project_board() { # <event kind|end>: the card's col
       [ "$rc" -eq 0 ] || return 1
       seq=$((seq + 1)); move_seq=$seq ;;
     end) _github_issues_trust_card ;;
+  esac
+}
+
+github_issues_way_out() {
+  local column=${2:-} first= anew="move its card into a stage column"
+  case $1 in
+    'the issue has no card on the project') echo "add the issue to the project and $anew"; return ;;
+    'the card is in no column') echo "$anew"; return ;;
+    'the card is archived') first="restore the card, then " ;;
+  esac
+  case ${column,,} in
+    '') echo "$first$anew (out and back in if it is already in one)" ;;
+    # back into one of these would opt the issue out
+    backlog | done) echo "${first}move the card out of $column into a stage column" ;;
+    *) echo "${first}move the card out of $column and back in" ;;
   esac
 }
 

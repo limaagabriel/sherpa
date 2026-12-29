@@ -391,7 +391,7 @@ assert_eq "ignored: named" "$err" "github-issues: issue #2 is ignored in the col
 dragged 3 Frame; item ISSUE Frame o/r 3; rm "$fix/cards"
 fetch
 assert_contains "ignored: no card on the issue" "$err" \
-  "issue #3 is ignored: the issue has no card on the project; move its card out of its column and back in"
+  "issue #3 is ignored: the issue has no card on the project; add the issue to the project and move its card into a stage column"
 
 # columns
 good

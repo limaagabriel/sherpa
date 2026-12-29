@@ -244,17 +244,20 @@ _github_issues_fetch_stub() { # <stage>
   } >"$work/new/$1/$id.md"
 }
 
+# The column of the issue's card on the project, or nothing when it has none or it cannot be read.
+# Reads the caller's github_project_url.
+_github_issues_fetch_column() { # <issue json>
+  U=${github_project_url,,} yq -p=json -oy '.issue.projectItems.nodes[] |
+      select(((.project.url // "") | downcase) == strenv(U)) | .fieldValueByName.name // ""' "$1" 2>/dev/null ||
+    true
+}
+
 # Names an issue whose card does not count. Reads the caller's github_project_url.
 _github_issues_fetch_ignored() { # <n> <issue json> <reason>
   local column
-  column=$(U=${github_project_url,,} yq -p=json -oy '.issue.projectItems.nodes[] |
-      select(((.project.url // "") | downcase) == strenv(U)) | .fieldValueByName.name // ""' "$2" 2>/dev/null) ||
-    column=
-  if [ -n "$column" ]; then
-    echo "github-issues: issue #$1 is ignored in the column $column: $3; move the card out of $column and back in" >&2
-  else
-    echo "github-issues: issue #$1 is ignored: $3; move its card out of its column and back in" >&2
-  fi
+  column=$(_github_issues_fetch_column "$2")
+  echo "github-issues: issue #$1 is ignored${column:+ in the column $column}: $3;" \
+    "$(github_issues_way_out "$3" "$column")" >&2
 }
 
 _github_issues_fetch_remove() { # <project dir> <ID>: its copies in every folder

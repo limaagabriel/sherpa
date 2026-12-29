@@ -56,7 +56,7 @@ read_github_project() { # <settings.yaml text>: rc|type|repository|project URL|r
   echo "$rc|$BACKEND_TYPE|$BACKEND_REPOSITORY|$BACKEND_GITHUB_PROJECT_URL|$BACKEND_ERR"
 }
 board=https://github.com/users/alice/projects/4
-assert_eq "no backend.sh for a project yet" "$(load "$(github_project_settings "$board")")" \
+assert_eq "no backend.sh for a project board" "$(load "$(github_project_settings "$board")")" \
   "1|github-projects|backend type 'github-projects' has no backend.sh|0"
 assert_eq "a user's project" "$(read_github_project "$(github_project_settings "$board/")")" "0|github-projects|https://github.com/o/r|$board|"
 org=https://GitHub.com/orgs/acme/projects/12

@@ -472,5 +472,32 @@ assert_not_contains "no project events asked" "$(cat "$FAKE_GH_DIR/query")" PROJ
 assert_not_contains "no cards asked" "$(cat "$FAKE_GH_DIR/query")" projectItems
 assert_not_contains "no project in the file" "$(cat "$tmp/json")" github_project
 
+# --- the way out of each ignored reason, by the column the card is in ---
+anew="move its card into a stage column"
+unknown="$anew (out and back in if it is already in one)"
+way() { assert_eq "way out: $1 [${2-not given}]" "$(github_issues_way_out "$1" ${2+"$2"})" "$3"; }
+
+way "the issue has no card on the project" "" "add the issue to the project and $anew"
+way "the card is in no column" "" "$anew"
+# these need a column, so they reach every one
+for reason in "the card was added after its last move" "the card's column is not the one of its last move" \
+  "the last move of the card was not made by a writer"; do
+  for column in Backlog Done done BACKLOG; do way "$reason" "$column" "move the card out of $column into a stage column"; done
+  for column in Frame Shape Implement Analyze; do way "$reason" "$column" "move the card out of $column and back in"; done
+  way "$reason" "" "$unknown"
+  assert_eq "way out: $reason, no column argument" "$(github_issues_way_out "$reason")" "$unknown"
+done
+# only a stage column gives these
+for reason in "no move of the card is recorded" "the issue was reopened after the last move of the card"; do
+  way "$reason" Shape "move the card out of Shape and back in"
+  way "$reason" "" "$unknown"
+done
+way "the card is archived" "" "restore the card, then $unknown"
+way "the card is archived" Done "restore the card, then move the card out of Done into a stage column"
+way "the card is archived" Backlog "restore the card, then move the card out of Backlog into a stage column"
+way "the card is archived" Implement "restore the card, then move the card out of Implement and back in"
+# a reason added to the card check needs its advice looked at, and a line above
+assert_eq "way out: reasons" "$(grep -o 'ignored="[^"]*"' "$here/trust.sh" | wc -l | tr -d ' ')" 8
+
 [ "$fail" -eq 0 ] && { echo "PASS: all trust cases"; exit 0; }
 echo "FAILED"; exit 1

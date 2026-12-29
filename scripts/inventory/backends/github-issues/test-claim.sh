@@ -138,6 +138,15 @@ assert_eq "unreadable record" "$(rec_sha "$tmp/u")" "$(ref_sha 202)"
 
 # GitHub unreadable
 git config --global url."$tmp/gone.git".insteadOf https://github.invalid/o/gone
+# the stage a claim names
+assert_eq "stage" "$(github_issues_claim_stage "$url" 100 "$sha")" frame
+err=$(github_issues_claim_stage "$url" 100 "$(printf '%040d' 1)" 2>&1); assert_exit "stage changed exit" $? 1
+assert_eq "stage changed" "$err" "github-issues: the claim of issue 100 changed meanwhile"
+forged=$(git -C "$remote" commit-tree "$(git -C "$remote" mktree </dev/null)" -m forged -m $'stage shape\nstage implement')
+git -C "$remote" update-ref refs/sherpa/claims/300 "$forged"
+err=$(github_issues_claim_stage "$url" 300 "$forged" 2>&1); assert_exit "two stages exit" $? 1
+assert_contains "two stages" "$err" "the claim of issue 300 does not name one stage"
+
 github_issues_claim_list https://github.invalid/o/gone >/dev/null 2>&1; assert_exit "list unreadable exit" $? 1
 github_issues_claim_holds https://github.invalid/o/gone 100 "$tmp/a" >/dev/null 2>&1
 assert_exit "holds unreadable exit" $? 2

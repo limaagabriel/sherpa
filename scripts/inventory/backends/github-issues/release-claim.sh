@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
 # Usage: release-claim.sh <project> <issue number>   (`sherpa release`)
 # Frees an issue that a machine still claims. Only for a machine that is off.
-# Input:  <inventory_dir>/<project>/settings.yaml with backend.type github-issues;
-#   <project dir>/claims/<id> when this machine took the claim. Needs gh, git, yq, ps.
+# Input:  <inventory_dir>/<project>/settings.yaml with backend.type github-issues or github-projects;
+#   <project dir>/claims/<id> when this machine took the claim. Needs gh (for a project with the
+#   read:project scope), git, yq, ps.
 # Output: a result the run posted in full, or an earlier notice, gets the label steps that are left.
 #   Else an issue that is still a ticket loses sherpa:waiting, gets a "claim released by hand" notice
 #   as a failed run and is parked with `fix`; a closed or opted-out one only loses sherpa:running.
+#   On a label board the notice is for the latest set stage label. On a GitHub project board it is
+#   for the stage the claim names, wherever the card is now: a card that is `ignored` (trust.sh)
+#   still gets it, and one a writer moved to Backlog or Done is opted out. No card is moved.
 #   Then the claim that was read is dropped; one taken meanwhile stays. No ticket file or claim
 #   record on this machine changes. One line on stdout says what was done.
 # Exit:   0 released; 1 refused or a step failed (one line on stderr; after a failed write it says
@@ -19,14 +23,23 @@ die() { echo "sherpa: $1" >&2; exit 1; }
 # the last line a failed step printed
 why() { local line; line=$(tail -n 1 "$tmp/err"); echo "${line#github-issues: }"; }
 stop() { die "issue #$n is not released: $1. The claim is kept, and running the command again is safe"; }
+# Running this again could take a claim from a machine that is on, so that is not advised
+claim_changed() { die "issue #$n: $1. The claim changed meanwhile, so it is left as it is"; } # <what was done>
+leave_new_claim() { # <what was done>: ends the run when the claim that was read is gone
+  local now
+  now=$(github_issues_claim_list "$url" 2>/dev/null) && ! grep -qxF "$n $sha" <<<"$now" && claim_changed "$1"
+  return 0
+}
 unread() { # the issue cannot be turned into a ticket: why, and the way out
-  local reason s sec
+  local reason s sec back
   reason=$(why)
   # half a result of an earlier stage blocks the issue; back at that stage it no longer does
   for s in "${LAYERS[@]}"; do
     sec=$(section_of "$s")
-    [[ $reason != *" ${sec#*'## '} result misses a part" ]] ||
-      die "issue #$n is not released: $reason. Move the stage label back to sherpa:$s, the stage of that result, then run release again"
+    [[ $reason == *" ${sec#*'## '} result misses a part" ]] || continue
+    back="Move the stage label back to sherpa:$s, the stage"
+    [ -z "$github_project_url" ] || back="Move the card back to ${s^}, the column"
+    die "issue #$n is not released: $reason. $back of that result, then run release again"
   done
   die "issue #$n cannot be read, so nothing was changed: $reason. If GitHub could not be reached, run release again"
 }
@@ -36,8 +49,8 @@ project=$1 n=$2
 [[ $n =~ ^[1-9][0-9]*$ ]] || { echo "sherpa: release needs an issue number, like 12" >&2; exit 2; }
 valid_id "$project" && [ -d "$(inventory_dir)/$project" ] || die "unknown project: $project"
 backend_load "$project" || die "$BACKEND_ERR"
-[ "$BACKEND_TYPE" = github-issues ] || die "release is for GitHub boards only, and $project is a local one"
-_github_issues_fetch_project "$project" # sets dir, url and prefix
+[ "$BACKEND_TYPE" != local ] || die "release is for GitHub boards only, and $project is a local one"
+_github_issues_fetch_project "$project" # sets dir, url, prefix and github_project_url
 id=$prefix$n
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -67,14 +80,25 @@ for run in "$sha" "$notice"; do
 done
 
 if [ -z "$did" ]; then
-  # into the temporary folder: the ticket copies of this machine stay as they are
-  _github_issues_fetch_build "$url" "$n" "$tmp" "$id" 2>"$tmp/err" || unread
+  # a card may have moved since the claim, so on a project board the claim says what ran
+  ran=
+  if [ -n "$github_project_url" ] && ! ran=$(github_issues_claim_stage "$url" "$n" "$sha" 2>"$tmp/err"); then
+    reason=$(why)
+    # known from the read itself, as the list may not answer now
+    [[ $reason != *" changed meanwhile" ]] || claim_changed "nothing was changed"
+    leave_new_claim "nothing was changed" # it may be gone altogether
+    stop "$reason"
+  fi
+  # into the temporary folder: the ticket copies of this machine stay as they are. With a stage, an
+  # ignored card gets a copy too
+  _github_issues_fetch_build "$url" "$n" "$tmp" "$id" "$ran" 2>"$tmp/err" || unread
   stage=
   for s in "${LAYERS[@]}"; do [ ! -f "$tmp/new/$s/$id.md" ] || stage=$s; done
   if [ -z "$stage" ]; then
     _github_issues_label "$n" remove sherpa:running 2>"$tmp/err" || stop "$(why)"
     did="it is closed or opted out, so nothing was posted"
   else
+    stage=${ran:-$stage}
     # with sherpa:waiting still on the issue, the park after the notice would not count
     _github_issues_label "$n" remove sherpa:waiting 2>"$tmp/err" || stop "nothing was changed, as $(why)"
     github_issues_publish "$project" "$n" "$stage" failed fix /dev/null \
@@ -88,15 +112,17 @@ if [ -z "$did" ]; then
       esac
     }
     did="a notice is posted and it is parked with fix" next="; remove sherpa:waiting to run it again"
+    # such a card starts nothing until a writer moves it anew
+    ignored=$(sed -n 's/^ignored //p' "$tmp/issue-$n/state")
+    [ -z "$ignored" ] ||
+      next="; it is ignored ($ignored), so $(github_issues_way_out "$ignored" \
+        "$(_github_issues_fetch_column "$tmp/$n.json")") to run it again"
   fi
 fi
 
 if ! github_issues_claim_drop "$url" "$n" "$sha" 2>"$tmp/err"; then
   reason=$(why)
-  # another claim, or none: running this again could take a claim from a machine that is on
-  if claims=$(github_issues_claim_list "$url" 2>/dev/null) && ! grep -qxF "$n $sha" <<<"$claims"; then
-    die "issue #$n: $did. The claim changed meanwhile, so it is left as it is"
-  fi
+  leave_new_claim "$did"
   stop "$did, but $reason"
 fi
 echo "released issue #$n: $did$next"
