@@ -1,7 +1,7 @@
 # Shared rules
 
 Source of truth for rule blocks duplicated (with drift) across skills and agents, and for the
-reviewer map stamped into README.md.
+reviewer map stamped into docs/reading-plans.md.
 `scripts/agents/build-rules.sh` stamps each `## <block>` section below into the files mapped to
 it in `BLOCK_FILE_MAP`, between `<!-- shared:<block> -->` / `<!-- /shared -->` markers. Edit here,
 then re-run that script — never hand-edit the marker region in a target file. The block is **not**

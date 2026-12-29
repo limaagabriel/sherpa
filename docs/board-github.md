@@ -22,7 +22,7 @@ labels and comments move a ticket. Read [Trust](board-trust.md) before you start
 
 1. Install bash 4.2 or newer (macOS ships an older one), git 2.29 or newer, `yq` (v4+), `gh` (the
    GitHub CLI) and the [`sherpa` CLI](board.md#install-the-cli). The machine also needs Claude Code, logged
-   in, with the sherpa plugin on the same version as the CLI, and `jq` (see [Install](../README.md#install)),
+   in, with the sherpa plugin on the same version as the CLI, and `jq` (see [Install](install.md)),
    unless it has a [`runner`](board-reference.md#settingsyaml) of its own.
 2. Log in with a writer account: `gh auth login`.
 3. Check the git login for the code. The loop reads and pushes branches on `origin` (the remote

@@ -38,6 +38,9 @@ Keep the CLI on the same version as the plugin. Both must agree on the unattende
 (`protocol=1` in `protocols/unattended.md`). If they differ, the ticket fails with
 `plugin and CLI versions differ`, and the reason goes to `## Last run`.
 
+- **`sherpa`** (`bin/sherpa`) — the CLI for the inventory: `init`, `loop`, `board`, and `release`.
+  Each loop run follows `protocols/unattended.md`.
+
 ## Set up a project
 
 A project is one board for one git repository. It needs no pack. Inside the repo:
@@ -49,7 +52,7 @@ sherpa init <project> --repository <path>   # or pick the name and the repo your
 
 The board's ID (`<project>`) is just a name you pick: letters, digits, `.`, `_` and `-`. It defaults
 to the folder name of the repository's main worktree; if that is not a valid name, `init` asks you to
-pass one. If the worktree has a sherpa pack (see [Project packs](../README.md#project-packs-optional)), the
+pass one. If the worktree has a sherpa pack (see [Project packs](../packs/README.md)), the
 headless skills pick it up like any session (the SessionStart hook); otherwise they run with no pack.
 
 `init` creates `~/.config/sherpa/inventory/<project>/` and prints its path. `SHERPA_CONFIG_DIR` or
