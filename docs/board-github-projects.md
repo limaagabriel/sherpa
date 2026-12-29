@@ -2,15 +2,19 @@
 
 For: operators of a GitHub project board. What differs from a GitHub board?
 
+- [The columns](#the-columns)
 - [Set up the project](#set-up-the-project)
+- [Add a ticket](#add-a-ticket)
 - [What you do on the card](#what-you-do-on-the-card)
 - [A card that does not run](#a-card-that-does-not-run)
 - [`sherpa board` and `sherpa release`](#sherpa-board-and-sherpa-release)
 - [Limits](#limits)
 
-A GitHub project is GitHub's own board of cards. A sherpa project board works like a
-[GitHub board](board-github.md): issues are the tickets, results and answers are comments, and claims
-and branches are the same. This page says what differs.
+Read [GitHub boards](board-github.md) first; only the differences are here. A GitHub project is
+GitHub's own board of cards. On a sherpa project board, issues are still the tickets, results and
+answers are comments, and claims and branches are the same.
+
+## The columns
 
 Give sherpa a GitHub project of its own. It has these columns: **Backlog**, **Frame**, **Shape**,
 **Implement**, **Analyze** and **Done**. The column of a card is the stage of its issue. Stage
@@ -18,24 +22,77 @@ labels are ignored. `sherpa:waiting` on a card means "your turn".
 
 ## Set up the project
 
-Prepare each machine as in steps 1 to 3 of [Set up each machine](board-github.md#set-up-each-machine). Where `init`
-creates a project or changes its columns, it needs one more permission, `project`. In the code
-checkout, run:
+Where `init` creates a project or changes its columns, it needs one more permission, `project`.
+On a project that already has the six columns, `init` only reads it, and so do `loop`, `board` and
+`release`. GitHub documents the `read:project` permission as enough for reading.
 
-```sh
-gh auth refresh -s project
-sherpa init --backend github-projects --backend-repository https://github.com/owner/repo
-```
+### The first machine
+
+1. Prepare the machine as in steps 1 to 3 of
+   [Set up each machine](board-github.md#set-up-each-machine).
+2. In the code checkout, add the `project` permission:
+
+   ```sh
+   gh auth refresh -s project
+   ```
+
+3. Create the board. To use a project you made, add `--backend-project <url>`: see
+   [A project you made](#a-project-you-made).
+
+   ```sh
+   sherpa init --backend github-projects --backend-repository https://github.com/owner/repo
+   ```
+
+4. Read [Trust](board-trust.md).
+5. [Make the login read-only on projects](#make-the-login-read-only-on-projects).
+6. Start the loop:
+
+   ```sh
+   sherpa loop <project>
+   ```
 
 This `init` creates a private GitHub project named `sherpa: <project>` under the repository's owner,
 links it to the repository and prints its URL. It sets the six columns, adds a board view that shows
 labels, and creates the labels `sherpa:waiting` and `sherpa:running` in the repository. If a later
 step fails, it prints how to run it again, so you do not get a second project.
 
-`init` checks the same things as for a [GitHub board](board-github.md#set-up-each-machine). If a board with the
-default name already exists, pick another (`sherpa init <project> …`).
+`init` checks the same things as for a [GitHub board](board-github.md#set-up-each-machine). If a
+board with the default name already exists, pick another (`sherpa init <project> …`).
 
-To use a project you made, add `--backend-project <url>` (the URL without `/views/<number>`):
+### A second machine
+
+A second machine joins the same project.
+
+1. Prepare the machine as in steps 1 to 3 of
+   [Set up each machine](board-github.md#set-up-each-machine).
+2. [Make the login read-only on projects](#make-the-login-read-only-on-projects). The first command
+   there matters only if that login could write to projects.
+3. In the code checkout, create the board with the project's URL:
+
+   ```sh
+   sherpa init --backend github-projects --backend-repository https://github.com/owner/repo \
+     --backend-project https://github.com/users/you/projects/1
+   ```
+
+4. Read [Trust](board-trust.md).
+5. Start the loop there:
+
+   ```sh
+   sherpa loop <project>
+   ```
+
+### Make the login read-only on projects
+
+Run this in the code checkout. It removes the `project` write permission and adds the read one.
+
+```sh
+gh auth refresh -r project
+gh auth refresh -s read:project
+```
+
+### A project you made
+
+Add `--backend-project <url>` to `init` (the URL without `/views/<number>`):
 
 | The project | What `init` does |
 |---|---|
@@ -47,28 +104,7 @@ To use a project you made, add `--backend-project <url>` (the URL without `/view
 tells you how to turn them on. It does not link your project to the repository, so the project does
 not show under the repository's **Projects** tab unless you link it yourself.
 
-Before you start the loop, read [Trust](board-trust.md). Now that `init` is done, remove the `project` write
-permission, then start the loop:
-
-```sh
-gh auth refresh -r project
-gh auth refresh -s read:project
-sherpa loop <project>
-```
-
-A second machine joins the same project. On a project that already has the six columns, `init` only
-reads it, and so do `loop`, `board` and `release`. GitHub documents the `read:project` permission as
-enough for reading. In the code checkout, run:
-
-```sh
-gh auth refresh -r project
-gh auth refresh -s read:project
-sherpa init --backend github-projects --backend-repository https://github.com/owner/repo \
-  --backend-project https://github.com/users/you/projects/1
-```
-
-The first command matters only if that login could write to projects. Then read [Trust](board-trust.md), and
-start the loop there with `sherpa loop <project>`.
+### The extra setting
 
 `settings.yaml` has one more key, `backend.project`:
 
@@ -79,23 +115,31 @@ backend:
   project: 'https://github.com/users/you/projects/1'   # whose columns are the stages
 ```
 
+## Add a ticket
+
+1. Open an issue in the issues repository that says what you want.
+2. Add the issue to the project.
+3. Drag its card to **Frame**. The card starts in Backlog, or under "No Status" if the project's
+   "Item added to project" automation is off.
+
+The loop then posts the frame and waits for you, as in [A first issue](board-github.md#a-first-issue).
+
 ## What you do on the card
 
 | You want to… | You do |
 |---|---|
-| opt an issue in | add the issue to the project, then drag its card to Frame. The card starts in Backlog, or under "No Status" if the project's "Item added to project" automation is off |
-| answer questions | comment, then remove `sherpa:waiting` |
+| opt an issue in | add the issue to the project, then drag its card to Frame ([Add a ticket](#add-a-ticket)) |
 | approve and advance | drag the card to the next column |
-| change a frame or plan | comment, then remove `sherpa:waiting` |
 | send code back | comment, then drag the card to Shape |
-| retry a failed run | fix the cause named in the `Last run` comment, then remove `sherpa:waiting`. If `implement` failed after doing part of the work, send the code back instead |
-| pause | add `sherpa:waiting` |
 | stop | drag the card to Backlog, or close the issue |
 | accept the last analysis | drag the card to Done, or close the issue |
 
-As on a [GitHub board](board-github.md#a-first-issue), if the analysis says APPROVE, sherpa closes the issue, and
-the "Item closed" automation moves its card to Done. The code is on the branch
-`sherpa-<owner>-<repo>-<issue number>`. Sherpa opens no pull request and merges nothing.
+The other actions (answer, change a frame or plan, retry a failed run, pause) are the same as on a
+GitHub board: see [What you do on the issue](board-github.md#what-you-do-on-the-issue).
+
+If the analysis says APPROVE, sherpa closes the issue as on a
+[GitHub board](board-github.md#a-first-issue), and the "Item closed" automation moves its card to
+Done.
 
 Dragging a card into a stage column also ends a wait. The loop removes `sherpa:waiting` itself.
 
@@ -110,10 +154,17 @@ keep "Done" and "closed" in step. `init` warns when one is off:
 Do not drag a card to another stage while `sherpa:running` is on it: the new stage would be parked
 with the old result. If that happens, remove `sherpa:waiting` to start the new stage.
 
-To find what waits for you, filter the project with `label:sherpa:waiting is:open`. Ignore cards in
-Backlog or Done: dragging a card there does not remove the label. The cards must show their
-labels. If they do not: open the project, choose **New view**, set its layout to **Board**, turn on
-**Labels** under **Fields**, and save the view.
+To find what waits for you:
+
+1. Filter the project with `label:sherpa:waiting is:open`.
+2. Ignore cards in Backlog or Done: dragging a card there does not remove the label.
+
+The cards must show their labels. If they do not:
+
+1. Open the project and choose **New view**.
+2. Set its layout to **Board**.
+3. Turn on **Labels** under **Fields**.
+4. Save the view.
 
 ## A card that does not run
 
@@ -134,17 +185,18 @@ count, with the reason and what to do. It does not name archived cards.
 
 Two problems in the project stop the whole board, with a message:
 
-- **One of the six columns is renamed or missing.** Restore its name.
-- **Your `gh` login cannot see a card in one of those four stage columns**, for example an issue of a
-  private repository. Move the card out of the stage columns, or give the login access.
+| Problem | What you do |
+|---|---|
+| **One of the six columns is renamed or missing.** | Restore its name. |
+| **Your `gh` login cannot see a card in one of those four stage columns**, for example an issue of a private repository. | Move the card out of the stage columns, or give the login access. |
 
 ## `sherpa board` and `sherpa release`
 
-Both work as on a [GitHub board](board-github.md#sherpa-board-and-sherpa-release). `board` shows the open issues
-whose card is in a stage column. `release` posts its notice for the stage that was running, even if
-the card has moved since. If that card does not count, `release` says how to move it. If you had
-moved it to Backlog or Done, nothing is posted. If `release` says that a result misses a part, move
-the card back to that column, then run it again.
+Both work as on a [GitHub board](board-github.md#sherpa-board-and-sherpa-release). `board` shows the
+open issues whose card is in a stage column. `release` posts its notice for the stage that was
+running, even if the card has moved since. If that card does not count, `release` says how to move
+it. If you had moved it to Backlog or Done, nothing is posted. If `release` says that a result misses
+a part, move the card back to that column, then run it again.
 
 ## Limits
 

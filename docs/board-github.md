@@ -7,6 +7,7 @@ For: operators of a GitHub board. How do I set it up, drive an issue and fix a s
 - [What you do on the issue](#what-you-do-on-the-issue)
 - [What goes to GitHub, what stays local](#what-goes-to-github-what-stays-local)
 - [Several machines](#several-machines)
+- [Which machine holds an issue](#which-machine-holds-an-issue)
 - [`sherpa board` and `sherpa release`](#sherpa-board-and-sherpa-release)
 - [Stuck issues](#stuck-issues)
 - [Limits](#limits)
@@ -30,12 +31,17 @@ labels and comments move a ticket. Read [Trust](board-trust.md) before you start
    `git ls-remote origin` in the code checkout: it must work without asking. An `https` origin often
    needs `gh auth setup-git`; or use SSH. That login must also be allowed to push. `init` does not
    check this.
-4. In the code checkout, create the board and start the loop:
+4. In the code checkout, create the board:
 
-```sh
-sherpa init --backend github-issues --backend-repository https://github.com/owner/repo
-sherpa loop <project>
-```
+   ```sh
+   sherpa init --backend github-issues --backend-repository https://github.com/owner/repo
+   ```
+
+5. Start the loop:
+
+   ```sh
+   sherpa loop <project>
+   ```
 
 `init` checks the `gh` login, your write access, that the repository has issues turned on and that
 the checkout has an `origin`. It creates the labels that are missing: `sherpa:frame`,
@@ -106,7 +112,8 @@ Goes to GitHub:
 - each result, as new comments (a long one in parts). The output of a good run, and of a failure the
   agent reports itself, is posted **as written**;
 - for a failure the loop finds (such as a crash, no `STATUS:` line, a branch problem, or output
-  over the size limit of 1,000,000 bytes), only the stage and a short reason;
+  over the size limit), only the stage and a short reason. The limit is
+  [`SHERPA_MAX_OUTPUT`](board-reference.md#environment-variables), 1,000,000 bytes by default;
 - the ticket's branch, to the code's `origin`, never forced. A stage without commits creates no
   branch. The agent itself still never pushes;
 - claims (see below), to the issues repository.
@@ -137,6 +144,16 @@ seconds, or when GitHub cannot be reached. Then, as after a crash of the loop, t
 machine cleans up: it finishes a result that was fully posted, or reports that the loop stopped
 during the run and waits for you.
 
+## Which machine holds an issue
+
+A claim does not name its machine. Look on each machine that runs the loop:
+
+1. Find the board folder, `~/.config/sherpa/inventory/<project>/`.
+2. Look for the file `claims/<ticket ID>`. The ticket ID is the branch name. The machine that has
+   this file holds the issue, or held it earlier.
+3. Read that machine's stderr. Only the stderr of that machine tells why a run is stuck: for example,
+   a push was refused, or processes are left from the run.
+
 ## `sherpa board` and `sherpa release`
 
 `sherpa board <project>` reads GitHub at that moment and changes nothing, not even `board.md` (the
@@ -147,11 +164,10 @@ machine.
 
 `sherpa release <project> <issue number>` frees a claim that a machine left behind. **Use it only
 when the machine that holds the issue is off, or its loop is stopped and no run of this issue is
-left there.** A claim does not name its machine. The machine that has the file `claims/<ticket ID>`
-in its board folder (`~/.config/sherpa/inventory/<project>/`) holds the issue, or held it earlier;
-stderr on that machine only tells why a run is stuck. The ticket ID is the branch name. To be sure,
-stop the loops. Asleep is not off: two runs of the issue are then possible. The late machine posts
-nothing, and pushes nothing once it sees that its claim is gone.
+left there.** To find that machine, see [Which machine holds an issue](#which-machine-holds-an-issue).
+
+To be sure that no run is left, stop the loops. Asleep is not off: two runs of the issue are then
+possible. The late machine posts nothing, and pushes nothing once it sees that its claim is gone.
 
 - A result that was fully posted is kept. Otherwise release posts "claim released by hand" and parks
   the issue: remove `sherpa:waiting` to run it again. On a closed or opted-out issue it posts
@@ -164,17 +180,21 @@ nothing, and pushes nothing once it sees that its claim is gone.
 
 ## Stuck issues
 
-- **It stays "running" with no agent at work.** A claim does not name its machine: the one that has
-  the file `claims/<ticket ID>` in its board folder (`~/.config/sherpa/inventory/<project>/`) holds
-  the issue, or held it earlier. Stderr on that machine only tells why a run is stuck: for example,
-  a push was refused, or processes are left from the run. Fix that and keep the loop running, or use
-  `sherpa release`, only when the machine that holds the issue is off, or its loop is stopped and no
-  run of this issue is left there. Release pushes nothing, so push the ticket's branch by hand first
-  if you need its commits. If release says that no machine holds the issue, `sherpa:running` is a
-  leftover label: remove it.
-- **It never runs.** It must be open, have exactly one stage label added by a writer, and not be
-  waiting for you. `sherpa board` names the issues it cannot read, and why. If a result "misses a
-  part", move the stage label back to that stage.
+**It stays "running" with no agent at work.**
+
+1. Find the machine that holds the issue, and why the run is stuck: see
+   [Which machine holds an issue](#which-machine-holds-an-issue).
+2. Before you release, push the ticket's branch by hand if you need its commits. Release pushes
+   nothing.
+3. Fix that cause and keep the loop running, or use `sherpa release`, only when the machine that
+   holds the issue is off, or its loop is stopped and no run of this issue is left there.
+4. If release says that no machine holds the issue, `sherpa:running` is a leftover label: remove it.
+
+**It never runs.**
+
+- It must be open, have exactly one stage label added by a writer, and not be waiting for you.
+- `sherpa board` names the issues it cannot read, and why.
+- If a result "misses a part", move the stage label back to that stage.
 
 ## Limits
 

@@ -74,12 +74,12 @@ Pick the table that fits you.
 
 | I want to… | Use | Details |
 |---|---|---|
-| Pick a kind: local, GitHub issues or GitHub project | `backend.type` | [The three kinds](docs/board.md) |
+| Pick a kind: local, GitHub issues or GitHub project | `backend.type` | [The three kinds](docs/board.md#the-three-kinds) |
 | Install the board's command | the `sherpa` CLI | [Install the CLI](docs/board.md#install-the-cli) |
 | Set up a local board | `sherpa init` | [Set up a project](docs/board.md#set-up-a-project) |
 | Set up a GitHub issues board | `sherpa init --backend github-issues --backend-repository <url>` | [Set up each machine](docs/board-github.md#set-up-each-machine) |
 | Set up a GitHub project board | `sherpa init --backend github-projects --backend-repository <url>` | [Set up the project](docs/board-github-projects.md#set-up-the-project) |
-| Add a ticket | a markdown file, or a GitHub issue | [Local](docs/board.md#write-a-ticket), [issues](docs/board-github.md#a-first-issue), [project](docs/board-github-projects.md#what-you-do-on-the-card) |
+| Add a ticket | a markdown file, or a GitHub issue | [Local](docs/board.md#write-a-ticket), [issues](docs/board-github.md#a-first-issue), [project](docs/board-github-projects.md#add-a-ticket) |
 | Run the queued tickets | `sherpa loop <project>` | [Run it](docs/board.md#run-it) |
 | See where each ticket is | `sherpa board <project>` | [Run it](docs/board.md#run-it) |
 | Answer, approve or retry: local | move files, delete one line | [Your actions](docs/board.md#your-actions) |
@@ -87,7 +87,7 @@ Pick the table that fits you.
 | Answer, approve or retry: GitHub project | drag the card, comment | [On the card](docs/board-github-projects.md#what-you-do-on-the-card) |
 | Run one GitHub board on several machines | one loop per machine | [Several machines](docs/board-github.md#several-machines) |
 | Free an issue held by a machine that is off | `sherpa release <project> <issue>` | [Release](docs/board-github.md#sherpa-board-and-sherpa-release) |
-| Fix a stuck ticket | read why it stopped | [Local](docs/board.md#run-it), [issues](docs/board-github.md#stuck-issues), [project](docs/board-github-projects.md#a-card-that-does-not-run) |
+| Fix a stuck ticket | read why it stopped | [Local](docs/board.md#fix-a-stuck-ticket), [issues](docs/board-github.md#stuck-issues), [project](docs/board-github-projects.md#a-card-that-does-not-run) |
 | Change a board setting | `settings.yaml` | [Reference](docs/board-reference.md#settingsyaml) |
 | Know the risks before I start a loop | read it first | [Trust](docs/board-trust.md) |
 
