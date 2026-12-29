@@ -115,7 +115,8 @@ Goes to GitHub:
   over the size limit), only the stage and a short reason. The limit is
   [`SHERPA_MAX_OUTPUT`](board-reference.md#environment-variables), 1,000,000 bytes by default;
 - the ticket's branch, to the code's `origin`, never forced. A stage without commits creates no
-  branch. The agent itself still never pushes;
+  branch. The agent is told not to push, and the default command does not allow `git push`, but an
+  allow rule or `tools` entry of yours can (see [Trust](board-trust.md));
 - claims (see below), to the issues repository.
 
 Stays on the machine:

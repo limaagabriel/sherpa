@@ -12,10 +12,24 @@ reads those automatically; Codex needs these TOMLs). Each file binds only the
 
 ## Install (for running sherpa under Codex on other repos)
 
-```sh
-mkdir -p ~/.codex/agents
-cp /path/to/sherpa/.codex/agents/*.toml ~/.codex/agents/
-```
+1. Make the folder for your roles:
+
+   ```sh
+   mkdir -p ~/.codex/agents
+   ```
+
+2. List that folder and sherpa's, and compare the names:
+
+   ```sh
+   ls ~/.codex/agents /path/to/sherpa/.codex/agents
+   ```
+
+3. Copy the files. `cp` replaces a file with the same name in `~/.codex/agents` and does not ask, so
+   first save any file of yours that is in both lists to another folder:
+
+   ```sh
+   cp /path/to/sherpa/.codex/agents/*.toml ~/.codex/agents/
+   ```
 
 (Or symlink them.) When you work *inside* this repo, the project-scoped copies
 here are picked up with no install.

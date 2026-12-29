@@ -26,6 +26,8 @@ Install `jq` and `yq` first. Your shell must be able to find them (they must be 
 
 Tested with Claude Code 2.1.358. Run these in your shell.
 
+First [install what sherpa needs](#install-what-sherpa-needs): `jq` and `yq` (v4 or newer).
+
 1. Add the sherpa marketplace (the list Claude Code installs from):
 
    ```sh
@@ -87,6 +89,8 @@ folder, in the read-only roles. You have no hook to trust here: the `/hooks` men
 Tested with Codex CLI 0.180.0. Codex needs one extra part: a plugin cannot give it sherpa's roles, so
 you copy them yourself.
 
+First [install what sherpa needs](#install-what-sherpa-needs): `jq` and `yq` (v4 or newer).
+
 1. Add the sherpa marketplace:
 
    ```sh
@@ -111,16 +115,24 @@ you copy them yourself.
    mkdir -p ~/.codex/agents
    ```
 
-5. Copy the role files. `/path/to/sherpa` is the clone from step 3:
+5. List your role folder and sherpa's, and compare the names. `/path/to/sherpa` is the clone from
+   step 3:
+
+   ```sh
+   ls ~/.codex/agents /path/to/sherpa/.codex/agents
+   ```
+
+6. Copy the role files. `cp` replaces a file with the same name in `~/.codex/agents` and does not
+   ask, so first save any file of yours that step 5 showed in both lists to another folder:
 
    ```sh
    cp /path/to/sherpa/.codex/agents/*.toml ~/.codex/agents/
    ```
 
-6. Start `codex`.
-7. Type `/hooks`, then review and **trust** sherpa's hooks (`SessionStart` and `PreToolUse`). Codex
+7. Start `codex`.
+8. Type `/hooks`, then review and **trust** sherpa's hooks (`SessionStart` and `PreToolUse`). Codex
    skips them until you do.
-8. Start a new thread.
+9. Start a new thread.
 
 Codex's own plugin catalog has another plugin named `sherpa` (version 1.0.1). It is a tool for a
 marketing website, not this project. Check that you installed `sherpa@sherpa`.
@@ -136,7 +148,7 @@ marketing website, not this project. Check that you installed `sherpa@sherpa`.
 **Known gaps**
 
 - The role files are copies. After you update sherpa, run `git pull` in the clone, then copy the files
-  again.
+  again. The copy replaces your edits to them, such as a changed model, so save those first.
 - Each role names its model in its file. See [model tiers](../.codex/agents/README.md#model-tiers) if
   your plan does not offer one of them.
 - On Codex, sherpa asks its multiple-choice questions as a numbered list.
@@ -150,6 +162,9 @@ marketing website, not this project. Check that you installed `sherpa@sherpa`.
 ## pi
 
 Tested with pi 1.12.0.
+
+First [install what sherpa needs](#install-what-sherpa-needs): `jq` and `yq` (v4 or newer).
+pi shows no warning when `yq` is missing.
 
 1. Install pi-subagents. Sherpa's roles run through it:
 
@@ -183,6 +198,9 @@ Tested with pi 1.12.0.
 ## opencode
 
 opencode v2 only. Tested with opencode 2.6.7.
+
+First [install what sherpa needs](#install-what-sherpa-needs): `jq` and `yq` (v4 or newer).
+opencode shows no warning when `yq` is missing.
 
 1. Install the plugin. This adds sherpa to your global opencode config:
 

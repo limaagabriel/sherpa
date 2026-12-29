@@ -146,7 +146,7 @@ What each reviewer guards is listed under [Reviewers](reading-plans.md#reviewers
 
 **You get**
 
-- One commit per step, each checked by two reviewers. It never pushes.
+- One commit per step, each checked by two reviewers. It is told never to push.
 - Your pack's [guardrails](../packs/README.md#guardrails) run too.
 - A run report at the end and at every stop: a plain Summary, then the Details.
 - Waits for you: to approve the step drafted from `<task>`, and on any question about a step
@@ -278,7 +278,7 @@ not the default branch.
 - A proposed list of new commits, and what it drops as noise.
 - After you approve: fewer, clearer commits in a logical order. The files end up exactly the same.
 - A backup branch `backup/restory-<branch>`, and the command to go back to it.
-- It uses plain git and never pushes.
+- It uses plain git and is told never to push.
 - Waits for you: to approve before it rewrites anything. If your branch is built on another
   feature branch, it also asks for the base.
 

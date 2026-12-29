@@ -145,9 +145,9 @@ claude -p "/sherpa:<stage> --unattended \"<ticket file>\"" --permission-mode acc
 | Flag | What it does |
 |---|---|
 | `--unattended` | makes the skill follow `protocols/unattended.md`: no questions, and it stops at each gate |
-| `--permission-mode acceptEdits` | lets the agent edit files without asking |
+| `--permission-mode acceptEdits` | lets the agent edit files, and run `mkdir`, `touch`, `rm`, `rmdir`, `mv`, `cp` and `sed`, without asking, inside the worktree, the ticket's folder and any `additionalDirectories` in your Claude Code settings |
 | `--add-dir` | gives the agent the ticket's stage folder |
-| `--allowedTools` | lists the tools that run without asking. A headless run cannot answer a prompt, so a command you do not list may fail. Add yours with `tools:` |
+| `--allowedTools` | lists the tools that run without asking. A headless run cannot answer a prompt, so a command you do not list may fail. Add yours with `tools:`. Claude Code settings can allow more: see [Trust](board-trust.md) |
 
 If you write your own `runner`, keep the prompt first. `--add-dir` and `--allowedTools` take every
 argument after them.

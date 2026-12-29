@@ -25,10 +25,10 @@ the workflow; sherpa offers the tools.
   it at every gate. Three kinds (`backend.type`): `local`, where the ticket files are the tickets;
   `github-issues`, where GitHub issues are the tickets, the files are copies and a stage label sets
   the stage; and `github-projects`, the same issues, where the column of the issue's card on a GitHub
-  project sets the stage. The push and trust rules differ. The agent never pushes on any of them; on
-  the two GitHub kinds the loop itself pushes the ticket's branch and its claim refs, and only
-  writers' labels, card moves and comments count. Sherpa never moves a card. `sherpa board` shows a
-  board; `sherpa release` frees an issue claimed by a machine that is off. See `docs/board.md`,
+  project sets the stage. The push and trust rules differ. The agent is told never to push on any of
+  them; on the two GitHub kinds the loop itself pushes the ticket's branch and its claim refs, and
+  only writers' labels, card moves and comments count. Sherpa never moves a card. `sherpa board` shows
+  a board; `sherpa release` frees an issue claimed by a machine that is off. See `docs/board.md`,
   `docs/board-github.md`, `docs/board-github-projects.md`, `docs/board-reference.md` and
   `docs/board-trust.md`.
 

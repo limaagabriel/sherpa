@@ -49,7 +49,8 @@ Any `context.md` may just tell the reader to Read another file.
 
 ## Guardrails
 
-`guardrails.yaml`, next to `project.yaml`, lists checks sherpa runs for you, per phase:
+`guardrails.yaml`, next to `project.yaml`, lists checks sherpa runs for you, per phase. No pack
+yet? See [Make a pack](#make-a-pack).
 
 ```yaml
 guardrails:
@@ -57,23 +58,45 @@ guardrails:
   - {name: review, skill: analyze, args: "--fast", when: end}
 ```
 
-Each entry has a `name` and exactly one of `run` (a shell command) or `skill`
-(a skill name, optional `args`). `when` is `step` (after each step), `end` (at the
-end of the run) or `both` (the default).
-`bash scripts/guardrails/list.sh <configPath> <step|end> [run|skill]` prints the
-entries as `name<TAB>kind<TAB>value`; `bash scripts/guardrails/run.sh <configPath> <step|end>`
-runs the `run` entries via `bash -c` in the current directory and prints
-`GUARDRAIL <name>: pass|fail` (plus the last 20 output lines on a failure). Exit
-codes: `0` all passed or nothing to do (no file, or `configPath` is `none`);
-`1` (runner only) a guardrail failed; `2` cannot run (usage error, unknown phase,
-`yq` missing while the file exists, malformed YAML, an entry without `name`, or
-with both or neither of `run`/`skill`). Multi-line values are rejected (exit 2).
-- A `run` command in an `end` or `both` guardrail must only check, never modify files
-  (`eslint`, not `eslint --fix`). A `when: step` guardrail may rewrite the step's own
-  uncommitted files (e.g. a formatter, `eslint --fix`); those edits are committed with the step.
-  A `run` command runs with your permissions and is not sandboxed — same trust as `detect`.
-- A `skill` guardrail must be report-only and non-interactive. The driver judges it
-  from the skill's report, so it is not deterministic.
+Each entry has a `name` and exactly one of `run` or `skill`. Every value must be one line.
+
+| Field | What it means |
+|---|---|
+| `name` | the name of the check |
+| `run` | a shell command |
+| `skill` | a skill name |
+| `args` | optional arguments for `skill` |
+| `when` | `step` (after each step), `end` (at the end of the run) or `both` (the default) |
+
+Rules for `run`:
+
+- In an `end` or `both` guardrail, the command must only check, never modify files (`eslint`, not
+  `eslint --fix`).
+- In a `when: step` guardrail, the command may rewrite the step's own uncommitted files (e.g. a
+  formatter, `eslint --fix`); those edits are committed with the step.
+- The command runs with your permissions and is not sandboxed — same trust as `detect`.
+
+Rules for `skill`:
+
+- The skill must be report-only and non-interactive.
+- The driver judges the guardrail from the skill's report, so it is not deterministic.
+
+### The guardrail scripts
+
+```sh
+bash scripts/guardrails/list.sh <configPath> <step|end> [run|skill]
+bash scripts/guardrails/run.sh <configPath> <step|end>
+```
+
+- `list.sh` prints the entries as `name<TAB>kind<TAB>value`.
+- `run.sh` runs the `run` entries via `bash -c` in the current directory and prints
+  `GUARDRAIL <name>: pass|fail` (plus the last 20 output lines on a failure).
+
+| Exit code | Meaning |
+|---|---|
+| `0` | all passed or nothing to do (no file, or `configPath` is `none`) |
+| `1` | a guardrail failed (`run.sh` only) |
+| `2` | cannot run: usage error, unknown phase, kind or `when`, `yq` missing while the file exists, malformed YAML, a multi-line value, an entry without `name`, or with both or neither of `run`/`skill` |
 
 ## Pack skills
 
@@ -126,16 +149,26 @@ the output is the same as before.
 
 ## Make a pack
 
+The commands below copy `packs/TEMPLATE.yaml` by a relative path, so they work only from a clone of
+sherpa. If you installed sherpa as a plugin, clone the repository first and run them inside it:
+
+```sh
+git clone https://github.com/limaagabriel/sherpa.git
+cd sherpa
+```
+
+Then pick one of the two. `cp` overwrites an existing `project.yaml` without asking.
+
 ```sh
 # project-local:
 mkdir -p /path/to/my-repo/.sherpa
 cp packs/TEMPLATE.yaml /path/to/my-repo/.sherpa/project.yaml
-# edit name; leave `detect` out entirely — it's only a commented-out
+# edit name; leave `detect` out entirely — it is only a commented-out
 # example, and `detect` is forbidden for project-local packs
 
 # OR workspace:
 packs_dir="${SHERPA_CONFIG_DIR:+$SHERPA_CONFIG_DIR/projects}"
-packs_dir="${packs_dir:-${WORKFLOW_PACKS_DIR:-${XDG_CONFIG_HOME:-~/.config}/sherpa/projects}}"
+packs_dir="${packs_dir:-${WORKFLOW_PACKS_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/sherpa/projects}}"
 mkdir -p "$packs_dir/my-project"
 cp packs/TEMPLATE.yaml "$packs_dir/my-project/project.yaml"
 # edit name; write a real `detect:` line, using the commented example as a model
