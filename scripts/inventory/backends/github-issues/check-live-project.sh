@@ -5,6 +5,8 @@
 #   drag a card in the browser. It makes a private project under the repo's owner, three issues and
 #   one label in the repo, all named sherpa-live-<run>, and changes nothing else. On every exit,
 #   INT and TERM included, it deletes the project and the label and closes the issues.
+#   F1, F2 and F3 call the github_project_setup_* functions of setup.sh, so what `sherpa init`
+#   ships is what is checked.
 # Output: one "PASS: <fact>", "FAIL: <fact>" or "INFO: <text>" line per finding, the URL and card to
 #   drag (it then polls for 15 minutes, never reading stdin), and the raw JSON of one move event.
 #     F1 createProjectV2 works      F2 the six status columns are set, two option ids kept
@@ -18,7 +20,9 @@ set -u
 
 [ $# -eq 1 ] && [[ $1 =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] ||
   { echo "usage: check-live-project.sh <owner/repo>" >&2; exit 2; }
-slug=$1 owner=${1%/*} name=${1#*/}
+# first, so that nothing it defines replaces a name of this script
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/setup.sh"
+slug=$1 owner=${1%/*} name=${1#*/} repository_url=https://github.com/$1
 tag=sherpa-live-$(date +%s)-$$
 drag_seconds=900
 tmp=$(mktemp -d) || exit 1
@@ -196,26 +200,24 @@ add_label() { # <issue id>
 }
 
 out=$(gql -f query='query($owner:String!,$name:String!){viewer{login}
-    repository(owner:$owner,name:$name){id owner{id __typename}}}' -f owner="$owner" -f name="$name" \
-  -q '.data | "\(.repository.id) \(.repository.owner.id) \(.repository.owner.__typename) \(.viewer.login)"') ||
+    repository(owner:$owner,name:$name){id owner{__typename}}}' -f owner="$owner" -f name="$name" \
+  -q '.data | "\(.repository.id) \(.repository.owner.__typename) \(.viewer.login)"') ||
   die "cannot read $slug: $out"
-read -r repo_id owner_id owner_type viewer <<<"$out"
+read -r repo_id owner_type viewer <<<"$out"
 [ "$owner_type" != Organization ] || owner_path=orgs
 info "run $tag on $slug, gh account $viewer"
 
+# the setup functions print their error on stderr
+setup_error() { tr '\n' ' ' <"$tmp/error"; }
+
 # F1
 project_tried=1
-if ! out=$(gql -f query='mutation($owner:ID!,$title:String!,$repo:ID!){createProjectV2(input:{ownerId:$owner,
-      title:$title,repositoryId:$repo}){projectV2{id url public}}}' \
-    -f owner="$owner_id" -f title="$tag" -f repo="$repo_id" \
-    -q '.data.createProjectV2.projectV2 | "\(.id) \(.url) \(.public)"'); then
-  die "F1 createProjectV2: $out (a missing scope is added with: gh auth refresh -s project)"
-fi
-read -r project_id project_url public <<<"$out"
+out=$(github_project_setup_create "$repository_url" "$tag" 2>"$tmp/error") || die "F1 create: $(setup_error)"
+read -r project_url project_id public <<<"$out"
 pass "F1 createProjectV2 made $project_url"
 if [ "$public" = true ]; then
-  out=$(gql -f query='mutation($id:ID!){updateProjectV2(input:{projectId:$id,public:false}){clientMutationId}}' \
-    -f id="$project_id") || die "the new project is public and cannot be made private: $out"
+  github_project_setup_private "$repository_url" "$project_id" 2>"$tmp/error" ||
+    die "the new project is public and cannot be made private: $(setup_error)"
   info "the new project was public; made it private"
 fi
 
@@ -228,16 +230,12 @@ read_status_field() {
   field_id=${out%%$'\n'*}
   columns=${out#*$'\n'}
 }
-option() { # <name> <color> [id to keep]
-  printf '{%sname:"%s",color:%s,description:""}' "${3:+id:\"$3\",}" "$1" "$2"
-}
 read_status_field
 todo_id=$(id_of Todo "$columns") done_id=$(id_of Done "$columns")
 info "new project's columns: $(tr '\n' ',' <<<"$columns")"
-options="$(option Backlog GRAY "$todo_id"),$(option Frame BLUE),$(option Shape PURPLE)"
-options="$options,$(option Implement YELLOW),$(option Analyze ORANGE),$(option Done GREEN "$done_id")"
-error=$(gql -f query="mutation(\$field:ID!){updateProjectV2Field(input:{fieldId:\$field,
-    singleSelectOptions:[$options]}){clientMutationId}}" -f field="$field_id") && error=''
+error=''
+wrote=$(github_project_setup_columns "$project_url" new 2>"$tmp/error") || error=$(setup_error)
+[ -n "$error" ] || [ "$wrote" = set ] || error="the setup function wrote nothing"
 read_status_field
 names=$(cut -d' ' -f2- <<<"$columns" | tr '\n' ' ')
 if [ -z "$error" ] && [ "$names" = "Backlog Frame Shape Implement Analyze Done " ] &&
@@ -249,25 +247,11 @@ else
 fi
 
 # F3
-out=$(gql -f query='query($id:ID!){node(id:$id){... on ProjectV2{fields(first:50){nodes{
-    ... on ProjectV2FieldCommon{id name}}}}}}' -f id="$project_id" \
-  -q '.data.node.fields.nodes[] | "\(.id) \(.name)"') || die "cannot read the project's fields: $out"
-title_field=$(id_of Title "$out") labels_field=$(id_of Labels "$out")
 view_url=''
-if out=$(gql -f query='mutation($project:ID!,$title:ID!,$labels:ID!){createProjectV2View(input:{projectId:$project,
-      name:"sherpa",layout:BOARD_LAYOUT,configuration:{visibleFieldIds:[$title,$labels]}}){projectV2View{number
-      layout configuration{visibleFields(first:20){nodes{... on ProjectV2FieldCommon{name}}}}}}}' \
-    -f project="$project_id" -f title="$title_field" -f labels="$labels_field" \
-    -q '.data.createProjectV2View.projectV2View | "\(.number) \(.layout) \([.configuration.visibleFields.nodes[].name] | join(","))"'); then
-  read -r number layout visible <<<"$out"
-  view_url=$project_url/views/$number
-  if [ "$layout" = BOARD_LAYOUT ] && [[ ,$visible, == *,Labels,* ]]; then
-    pass "F3 createProjectV2View made a board view showing $visible"
-  else
-    fail "F3 the view is $layout and shows $visible"
-  fi
+if view_url=$(github_project_setup_view "$project_url" 2>"$tmp/error"); then
+  pass "F3 createProjectV2View made a board view showing Labels: $view_url"
 else
-  fail "F3 createProjectV2View: $out"
+  fail "F3 $(setup_error)"
   # a board without the Labels setting still lets the drag be tried
   out=$(gql -f query='mutation($project:ID!){createProjectV2View(input:{projectId:$project,name:"sherpa",
       layout:BOARD_LAYOUT}){projectV2View{number}}}' -f project="$project_id" \

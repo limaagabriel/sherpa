@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: sherpa init [<project>] [--repository <path>] [--backend <type>] [--backend-repository <url>]
+# Usage: sherpa init [<project>] [--repository <path>] [--backend <type>] [--backend-repository <url>] [--backend-project <url>]
 #        sherpa loop <project> [--once] [--every <seconds>]
 #        sherpa board <project>
 #        sherpa release <project> <issue number>   frees a claimed issue of a GitHub board; use it
@@ -9,7 +9,9 @@
 #   called by (chained, relative, no `readlink -f`). SHERPA_SCRIPTS overrides that scripts dir
 #   (for tests).
 # Output: init  runs inventory/ensure-board.sh with the same args (prints the project dir). --backend is
-#   local (default) or github-issues, which needs --backend-repository (the issues repo's https URL).
+#   local (default), github-issues or github-projects; both GitHub types need --backend-repository (the
+#   issues repo's https URL). --backend-project <url> (github-projects) joins that GitHub project;
+#   without it init creates one.
 #   loop  runs inventory/run.sh <project> once per pass, then waits --every seconds (a positive
 #   integer, default 300); --once makes one pass. First it checks the project with build-board.sh
 #   (which also refreshes board.md) and says "sherpa: looping <name> (<project>)" on stderr (name =

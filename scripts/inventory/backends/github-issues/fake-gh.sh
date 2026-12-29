@@ -25,11 +25,20 @@
 #                                           a project's Status field, or its cards: one page of 100,
 #                                           none for first:0. Archived cards are counted and listed
 #                                           only with archivedStates:[ARCHIVED,NOT_ARCHIVED]
+#   gh api [--hostname <host>] graphql -f query='...workflows(...' -f owner=<o> -F number=<n>
+#                                           a project's id, Status field, fields, views and
+#                                           workflows, as `sherpa init` reads them
+#   gh api [--hostname <host>] graphql -f query='...{id owner{id}}}' -f owner=<o> -f name=<r>
+#   gh api [--hostname <host>] graphql -f query='mutation...' ...
+#                                           only what `sherpa init` sends: createProjectV2,
+#                                           updateProjectV2 (public:false), updateProjectV2Field
+#                                           (the Status options) and createProjectV2View
 # Input:  state under FAKE_GH_DIR:
 #   hosts                                   the hosts gh is logged in to, one per line
 #   login                                   the logged-in account
 #   repos/<owner>/<repo>/                   the repository exists when the folder does
 #   repos/<owner>/<repo>/has_issues         true|false (no file = true)
+#   repos/<owner>/<repo>/owner_type         Organization (no file = a user)
 #   repos/<owner>/<repo>/permission/<user>  admin|write|read|none (no file = read), or missing: 404,
 #                                           not an account. A bot's <user> ends in [bot].
 #   repos/<owner>/<repo>/permission_readable  exists: accounts without write access get a permission
@@ -51,12 +60,21 @@
 #   projects/.../auto_close                 exists: the workflow "Auto-close issue": moving a card to
 #                                           Done closes its issue (on GitHub by the mover, in an event
 #                                           this fake does not keep, as no query asks for it)
-#   projects/.../columns                    one Status column name per line (no file = no field)
+#   projects/.../columns                    one Status column per line: <name>, or <name> TAB <id>
+#                                           (no id = opt-<name in lower case, "-" for spaces>; no
+#                                           file = no field)
+#   projects/.../views                      one view per line: <layout> <visible field names with ,>
+#   projects/.../title, repository          what createProjectV2 was given
+#   projects/.../public                     exists: the project is public
 #   projects/.../items                      one GraphQL items node per line, in board order
 #   projects/.../page_size                  cards per page (default 100)
 #   projects/.../response.<offset>          printed as the answer for the page of cards that starts
 #                                           after <offset> cards, instead of the built one
-#   no_project_scope                        exists: project queries fail as without read:project
+#   no_project_scope                        exists: project queries fail as without read:project,
+#                                           and project mutations as without project
+#   no_project_write                        exists: only project mutations fail (read:project only)
+#   new_public                              exists: createProjectV2 makes a public project
+#   fail_mutation                           mutation names, one per line: each gets HTTP 502
 #   repos/<owner>/<repo>/issues/<n>/pull_request  exists: the listed item is a pull request
 #   fail                                    lines "<METHOD> <path glob> [how]": such a call gets
 #                                           HTTP 502; how = silent: exits 1 printing nothing;
@@ -65,7 +83,8 @@
 #   writes_left                             how many more writes succeed; the rest get HTTP 502
 # Output: response JSON on stdout, shaped like GitHub's; a list without --paginate is one page of
 #   per_page items (30 by default, at most 100). Every call that is not a GET or a GraphQL query is
-#   appended to FAKE_GH_DIR/writes.log as "<METHOD> <path> <key>=<value> ..." before it can fail.
+#   appended to FAKE_GH_DIR/writes.log as "<METHOD> <path> <key>=<value> ..." before it can fail;
+#   a GraphQL mutation is put on one line.
 #   FAKE_GH_DIR/query holds the text of the last GraphQL query.
 # Exit:   0; 1 for an error response (body on stdout, "gh: <message> (HTTP <status>)" on stderr, as
 #   gh does), a host that is not logged in, or a call this fake does not know.
@@ -120,6 +139,124 @@ close_now() { # closes an open issue, then "Item closed" on each project that ha
   set_card "$url" "$column" # the list says CLOSED, whatever the workflow does
   [ ! -f "$(project_dir "$url")/item_closed" ] || [ "${column,,}" = done ] ||
     move_card "$url" Done github-project-automation Bot
+}
+
+column_id() { # <a line of columns>: its id
+  local name=${1%%$'\t'*}
+  [[ $1 == *$'\t'* ]] && { echo "${1#*$'\t'}"; return; }
+  name=${name,,}
+  echo "opt-${name// /-}"
+}
+id_dir() { # <PVT|FLD>:<users|orgs>:<owner>:<n>: the project's folder
+  local IFS=:
+  # shellcheck disable=SC2086
+  set -- $1
+  echo "$state/projects/${2:-}/${3:-}/${4:-}"
+}
+graphql_error() { # <type> <message>
+  printf '{"errors":[{"type":"%s","message":%s}]}' "$1" "$(json "$2")"
+  echo "gh: $2" >&2
+  exit 1
+}
+scope_error() { # <scope>
+  graphql_error INSUFFICIENT_SCOPES "Your token has not been granted the required scopes to execute this query. The 'projectV2' field requires one of the following scopes: ['$1']."
+}
+mutation() { # <text>: what sherpa init sends
+  local text=$1 name kind owner n dir id line columns='' option option_id option_re
+  [[ $text =~ \{[[:space:]]*([A-Za-z0-9]+)\( ]] || die "unsupported: graphql mutation"
+  name=${BASH_REMATCH[1]}
+  case $name in
+    createProjectV2 | updateProjectV2 | updateProjectV2Field | createProjectV2View) ;;
+    *) die "unsupported: graphql mutation $name" ;;
+  esac
+  ! grep -qxF -- "$name" "$state/fail_mutation" 2>/dev/null || http_error 502 "Server Error"
+  [ ! -f "$state/no_project_scope" ] && [ ! -f "$state/no_project_write" ] || scope_error project
+  case $name in
+    createProjectV2)
+      id=$(field owner) kind=users
+      [[ $id != O:* ]] || kind=orgs
+      owner=${id#?:} n=1
+      [[ $(field repo) == R:* ]] || die "unsupported: createProjectV2 without a repository"
+      while [ -e "$state/projects/$kind/$owner/$n" ]; do n=$((n + 1)); done
+      dir=$state/projects/$kind/$owner/$n
+      mkdir -p "$dir"
+      printf 'Todo\topt-todo\nIn Progress\topt-in-progress\nDone\topt-done\n' >"$dir/columns"
+      echo "TABLE_LAYOUT Title" >"$dir/views"
+      : >"$dir/item_closed"; : >"$dir/auto_close"; : >"$dir/items"
+      field title >"$dir/title"
+      id=$(field repo); echo "${id#R:}" >"$dir/repository"
+      local public=false
+      [ ! -f "$state/new_public" ] || { public=true; : >"$dir/public"; }
+      printf '{"data":{"createProjectV2":{"projectV2":{"id":"PVT:%s:%s:%s","url":"https://%s/%s/%s/projects/%s","public":%s}}}}' \
+        "$kind" "$owner" "$n" "$host" "$kind" "$owner" "$n" "$public" ;;
+    updateProjectV2)
+      [[ $text == *'public:false'* ]] || die "unsupported: updateProjectV2"
+      dir=$(id_dir "$(field id)")
+      [ -d "$dir" ] || graphql_error NOT_FOUND "Could not resolve to a ProjectV2."
+      rm -f "$dir/public"
+      printf '{"data":{"updateProjectV2":{"clientMutationId":null}}}' ;;
+    updateProjectV2Field)
+      dir=$(id_dir "$(field field)")
+      [ -f "$dir/columns" ] || graphql_error NOT_FOUND "Could not resolve to a field."
+      local ids=''
+      while IFS= read -r line; do ids+="$(column_id "$line")"$'\n'; done <"$dir/columns"
+      option_re='\{(id:"[^"]*",)?name:"[^"]*",color:[A-Z]+,description:""\}'
+      while IFS= read -r option; do
+        line=${option#*name:\"}; line=${line%%\"*}
+        if [[ $option == '{id:'* ]]; then
+          option_id=${option#\{id:\"}; option_id=${option_id%%\"*}
+          grep -qxF -- "$option_id" <<<"$ids" || graphql_error UNPROCESSABLE "No such option: $option_id"
+        else
+          option_id=${line,,}; option_id=new-${option_id// /-}
+        fi
+        columns+="$line"$'\t'"$option_id"$'\n'
+      done < <(grep -oE "$option_re" <<<"$text")
+      [ -n "$columns" ] || die "unsupported: updateProjectV2Field without options"
+      printf '%s' "$columns" >"$dir/columns"
+      printf '{"data":{"updateProjectV2Field":{"clientMutationId":null}}}' ;;
+    createProjectV2View)
+      dir=$(id_dir "$(field github_project)")
+      [ -d "$dir" ] || graphql_error NOT_FOUND "Could not resolve to a ProjectV2."
+      [ "$(field title) $(field labels)" = "F_title F_labels" ] &&
+        [[ $text == *'layout:BOARD_LAYOUT'*'visibleFieldIds:[$title,$labels]'* ]] ||
+        die "unsupported: createProjectV2View"
+      n=$(($(wc -l <"$dir/views" 2>/dev/null || echo 0) + 1))
+      echo "BOARD_LAYOUT Title,Labels" >>"$dir/views"
+      printf '{"data":{"createProjectV2View":{"projectV2View":{"number":%s,"layout":"BOARD_LAYOUT",' "$n"
+      printf '"configuration":{"visibleFields":{"nodes":[{"name":"Title"},{"name":"Labels"}]}}}}}}' ;;
+  esac
+  exit 0
+}
+project_state() { # <project folder> <kind> <owner> <n>: what sherpa init reads
+  local dir=$1 key="$2:$3:$4" sep l layout names name field=null workflow
+  if [ -f "$dir/columns" ]; then
+    sep= field="{\"id\":\"FLD:$key\",\"options\":["
+    while IFS= read -r l; do
+      field+="$sep{\"id\":$(json "$(column_id "$l")"),\"name\":$(json "${l%%$'\t'*}")}"; sep=,
+    done <"$dir/columns"
+    field+=']}'
+  fi
+  printf '{"data":{"owner":{"projectV2":{"id":"PVT:%s","field":%s,' "$key" "$field"
+  printf '"fields":{"nodes":[{"id":"F_title","name":"Title"},{"id":"F_status","name":"Status"},'
+  printf '{"id":"F_labels","name":"Labels"}]},"views":{"nodes":['
+  sep=
+  if [ -f "$dir/views" ]; then
+    while read -r layout names; do
+      printf '%s{"layout":"%s","configuration":{"visibleFields":{"nodes":[' "$sep" "$layout"
+      sep=
+      while IFS= read -r name; do
+        printf '%s{"name":%s}' "$sep" "$(json "$name")"; sep=,
+      done < <(tr ',' '\n' <<<"$names")
+      printf ']}}}'; sep=,
+    done <"$dir/views"
+  fi
+  printf ']},"workflows":{"nodes":['
+  sep=
+  for workflow in "item_closed Item closed" "auto_close Auto-close issue"; do
+    l=false; [ ! -f "$dir/${workflow%% *}" ] || l=true
+    printf '%s{"name":"%s","enabled":%s}' "$sep" "${workflow#* }" "$l"; sep=,
+  done
+  printf ']}}}}}'
 }
 
 host=github.com method= path= fields=() paginate=0
@@ -178,7 +315,9 @@ field() { # <key>: the value of -f/-F <key>=, empty when absent
 query=0
 [[ $path != graphql ]] || [[ $(field query) != query[\(\{\ ]* ]] || query=1
 if [ "$method" != GET ] && [ "$query" -ne 1 ]; then
-  printf '%s\n' "$method $path ${fields[*]}" >>"$state/writes.log"
+  logged="$method $path ${fields[*]}"
+  [[ $path != graphql ]] || logged=${logged//$'\n'/ }
+  printf '%s\n' "$logged" >>"$state/writes.log"
   if [ -f "$state/writes_left" ]; then
     left=$(cat "$state/writes_left")
     [ "$left" -gt 0 ] || http_error 502 "Server Error"
@@ -205,8 +344,16 @@ if [ "$method $path" = "GET user" ]; then
 fi
 
 if [ "$path" = graphql ]; then
-  [ "$query" -eq 1 ] || die "unsupported: graphql mutation"
   asked=$(field query)
+  [ "$query" -eq 1 ] || mutation "$asked"
+  if [[ $asked == *'{id owner{id}}}'* ]]; then
+    repo=$state/repos/$(field owner)/$(field name) kind=U
+    [ -d "$repo" ] || graphql_error NOT_FOUND "Could not resolve to a Repository."
+    ! grep -qx Organization "$repo/owner_type" 2>/dev/null || kind=O
+    printf '{"data":{"repository":{"id":"R:%s/%s","owner":{"id":"%s:%s"}}}}' \
+      "$(field owner)" "$(field name)" "$kind" "$(field owner)"
+    exit 0
+  fi
   if [[ $asked == *'projectV2('* ]]; then
     printf '%s\n' "$asked" >"$state/query"
     kind=users; [[ $asked != *'owner:organization('* ]] || kind=orgs
@@ -223,11 +370,15 @@ if [ "$path" = graphql ]; then
       echo "gh: $why" >&2
       exit 1
     fi
+    if [[ $asked == *'workflows('* ]]; then
+      project_state "$github_project" "$kind" "$(field owner)" "$(field number)"
+      exit 0
+    fi
     if [[ $asked == *'field(name:"Status")'* ]]; then
       answer=null
       if [ -f "$github_project/columns" ]; then
         sep= answer='{"__typename":"ProjectV2SingleSelectField","options":['
-        while IFS= read -r l; do answer+="$sep{\"name\":$(json "$l")}"; sep=,; done <"$github_project/columns"
+        while IFS= read -r l; do answer+="$sep{\"name\":$(json "${l%%$'\t'*}")}"; sep=,; done <"$github_project/columns"
         answer+=']}'
       fi
       printf '{"data":{"owner":{"projectV2":{"field":%s}}}}' "$answer"

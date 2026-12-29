@@ -89,23 +89,21 @@ run --bogus; assert_exit "unknown flag" "$rc" 2
 run a b; assert_exit "two names" "$rc" 2
 run --repository; assert_exit "--repository without value" "$rc" 2
 
-# a github-projects board cannot be set up yet, by flag or by an existing settings.yaml
-project_board=https://github.com/users/alice/projects/4
+# github-projects flags that are refused before any GitHub call (backends/github-issues/test-setup.sh
+# has the rest, with a fake gh)
 cwd="$tmp/elsewhere" run gp --repository "$repository" --backend github-projects
-assert_exit "github-projects flag exit" "$rc" 1
-assert_contains "github-projects flag msg" "$err" "cannot set up a github-projects board yet"
-[ ! -e "$inv/gp" ] || { echo "FAIL [github-projects flag]: created $inv/gp"; fail=1; }
-mkdir -p "$inv/gp"
-printf 'backend:\n  type: github-projects\n  repository: https://github.com/o/r\n  project: %s\n' "$project_board" \
-  >"$inv/gp/settings.yaml"
-cp "$inv/gp/settings.yaml" "$tmp/gp.yaml"
-for args in "" "--backend local"; do
-  cwd="$tmp/elsewhere" run gp --repository "$repository" $args
-  assert_exit "github-projects settings exit $args" "$rc" 1
-  assert_eq "github-projects settings stdout $args" "$out" ""
-  assert_contains "github-projects settings msg $args" "$err" "cannot set up a github-projects board yet"
+assert_exit "github-projects without repository exit" "$rc" 1
+assert_contains "github-projects without repository msg" "$err" "needs --backend-repository"
+for type in local github-issues; do
+  cwd="$tmp/elsewhere" run gp --repository "$repository" --backend "$type" \
+    --backend-repository https://github.com/o/r --backend-project https://github.com/users/o/projects/1
+  assert_exit "--backend-project on $type exit" "$rc" 1
 done
-assert_eq "github-projects settings: nothing written" "$(ls -A "$inv/gp")" "settings.yaml"
-cmp -s "$inv/gp/settings.yaml" "$tmp/gp.yaml" || { echo "FAIL [github-projects settings]: changed"; fail=1; }
+assert_contains "--backend-project on another type msg" "$err" "--backend github-projects only"
+run --backend-project https://github.com/users/o/projects/1
+assert_exit "--backend-project on a local board exit" "$rc" 1
+assert_contains "--backend-project on a local board msg" "$err" "does not apply to a local board"
+run --backend-project; assert_exit "--backend-project without value" "$rc" 2
+[ ! -e "$inv/gp" ] || { echo "FAIL [github-projects flags]: created $inv/gp"; fail=1; }
 
 [ "$fail" -eq 0 ] && echo "PASS: all init cases" || { echo FAILED; exit 1; }
