@@ -191,6 +191,23 @@ IDs stay the same.
    sherpa loop <project> --once     # one pass, then exit
    ```
 
+   Each pass says on stderr what it is doing. Stdout holds only the `TICKET` lines.
+
+   ```text
+   14:02:11 myapp: looking for queued tickets
+   14:02:11 myapp: T-7: picked up for implement
+   14:02:14 myapp: T-7: implement running in /home/me/work/T-7
+   14:31:35 myapp: T-7: implement finished after 29m24s, waiting on you (review)
+   TICKET myapp/T-7 implement: gate
+
+   14:31:35 myapp: pass finished: 1 run, 0 failed
+   ```
+
+   An empty line on stderr ends the lines of each ticket that was picked up.
+
+   A ticket can also be `skipped` (on a GitHub board, for example, when another machine has it) or
+   `failed`, with the reason when the pass has one. An empty pass says `nothing queued`.
+
 2. See where each ticket is:
 
    ```sh
