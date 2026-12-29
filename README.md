@@ -11,20 +11,20 @@ An optional ticket board moves your queued tickets on while you are away, and ha
 
 ## Quick start
 
-You need `jq` and `yq` (v4+). In Claude Code, type:
+You need `jq` and `yq` (v4+). For Claude Code, in your shell, run:
 
-```
-/plugin marketplace add limaagabriel/sherpa
-/plugin install sherpa@sherpa
+```sh
+claude plugin marketplace add limaagabriel/sherpa
+claude plugin install sherpa@sherpa
 ```
 
-Then finish the [Claude Code steps](docs/install.md#claude-code): trust the hooks and check the install.
+Then start a new session. To check the install, see the [Claude Code steps](docs/install.md#claude-code).
 
 Other tools:
 
 - opencode: [install steps](docs/install.md#opencode)
-- Codex CLI: [install page](docs/install.md) and [Codex roles](.codex/agents/README.md)
-- pi: [install page](docs/install.md) and [pi roles](.pi/agents/README.md)
+- Codex CLI: [install steps](docs/install.md#codex) and [Codex roles](.codex/agents/README.md)
+- pi: [install steps](docs/install.md#pi) and [pi roles](.pi/agents/README.md)
 
 ## Example run
 
@@ -46,7 +46,7 @@ Pick the table that fits you.
 
 | I want to… | Use | Details |
 |---|---|---|
-| Install sherpa on my tool | your tool's plugin command | [Install](docs/install.md) |
+| Install sherpa on my tool | your tool's plugin command | [Claude Code](docs/install.md#claude-code), [Codex](docs/install.md#codex), [pi](docs/install.md#pi), [opencode](docs/install.md#opencode) |
 | See a first run | `/frame`, `/shape`, `/implement` | [Example run](#example-run) |
 | Choose a skill | the skill table | [Choose a skill](docs/skills.md#choose-a-skill) |
 | Read a frame or a plan | its **Summary** and **Details** | [Reading a frame and a plan](docs/reading-plans.md) |
