@@ -3,7 +3,9 @@
 #        sherpa loop <project> [--once] [--every <seconds>]
 #        sherpa board <project>
 #        sherpa release <project> <issue number>   frees a claimed issue of a GitHub board; use it
-#                                                  only when the other machine is off
+#                                                  only when the machine that holds the issue is
+#                                                  off (asleep is not off), or its loop is stopped
+#                                                  and no run of the issue is left there
 #        sherpa help
 # Input:  the inventory scripts under <root>/scripts, found through the symlinks this file may be
 #   called by (chained, relative, no `readlink -f`). SHERPA_SCRIPTS overrides that scripts dir
@@ -23,7 +25,8 @@
 #   stops with 2; 3 prints "another loop holds <project>" and stops with 3; with --once it exits
 #   with the pass's code. An unknown project stops with 2 before any pass (build-board's message
 #   on stderr). Ctrl-C or a TERM stops the pass (run.sh and its runner) and the wait, then
-#   exits 130 or 143. Bad usage: 2 (usage on stderr). help or -h: usage on stdout, 0.
+#   exits 130 or 143. Bad usage: 2 (usage on stderr). help or -h: usage on stdout, 0. The usage text
+#   ends with "docs: <install folder>/docs/board.md".
 set -euo pipefail
 
 src=${BASH_SOURCE[0]}
@@ -35,7 +38,7 @@ done
 root=$(cd -P "$(dirname "$src")/.." && pwd)
 scripts=${SHERPA_SCRIPTS:-$root/scripts}
 
-usage() { sed -n '2,7p' "$src" | sed 's/^# \{0,1\}//; s/^Usage: /usage: /' >&"${1:-2}"; exit "${2:-2}"; }
+usage() { { sed -n '2,9p' "$src" | sed 's/^# \{0,1\}//; s/^Usage: /usage: /'; echo "docs: $root/docs/board.md"; } >&"${1:-2}"; exit "${2:-2}"; }
 child=
 stop() {  # kill the child's whole process group (each job leads its own under set -m), then reap it
   if [ -n "$child" ]; then

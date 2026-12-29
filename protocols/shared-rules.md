@@ -1,7 +1,7 @@
 # Shared rules
 
 Source of truth for rule blocks duplicated (with drift) across skills and agents, and for the
-reviewer map stamped into README.md.
+reviewer map stamped into docs/reading-plans.md.
 `scripts/agents/build-rules.sh` stamps each `## <block>` section below into the files mapped to
 it in `BLOCK_FILE_MAP`, between `<!-- shared:<block> -->` / `<!-- /shared -->` markers. Edit here,
 then re-run that script — never hand-edit the marker region in a target file. The block is **not**
@@ -67,7 +67,7 @@ Tests that only assert against their own mocks, or that would pass with wrong lo
 Args start with `--unattended` → read `${CLAUDE_PLUGIN_ROOT}/protocols/unattended.md` first; it overrides every ask/wait in this skill.
 
 ## docs-update
-A change to how something is built, tested, invoked, or behaves needs a matching README/docs update.
+A change to how something is built, tested, invoked, or behaves needs a matching README/docs update, put where the repo's own rules say that text goes, if they say.
 
 ## step-verdict
 **Aim confidence at the diff, not your verdict.** Classify every failure you find, three-way — an

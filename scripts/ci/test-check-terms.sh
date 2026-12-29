@@ -43,5 +43,12 @@ assert_exit rt-placeholder-exit-1 "$?" 1
 plant rt-ok 'run `bash <sherpa root>/scripts/guardrails/list.sh <configPath>`'
 assert_exit rt-rooted-call-exit-0 "$?" 0
 
+# default scan list: a retired term in docs/ -> exit 1.
+mkdir -p "$tmp/rt-docs/docs"
+(cd "$tmp/rt-docs" && git init -q && printf 'This plan has appetite for scope.\n' >docs/page.md && git add -A)
+env -u SCAN_PATHS REPO_ROOT="$tmp/rt-docs" TERMS_FILE="$tmp/terms.txt" "$guard" >"$tmp/rt-docs.out" 2>&1
+assert_exit rt-docs-default-exit-1 "$?" 1
+assert_contains rt-docs-reports-hit "$(cat "$tmp/rt-docs.out")" "appetite"
+
 [ "$fail" -eq 0 ] && echo "PASS: check-terms cases" || echo "FAILED"
 exit "$fail"

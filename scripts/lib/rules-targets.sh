@@ -21,7 +21,7 @@ BLOCK_FILE_MAP=(
   agents/correctness-reviewer.md
   agents/code-reviewer.md
   agents/analysis-reviewer.md
-  README.md
+  docs/reading-plans.md
   protocols/lenses/correctness.md
   protocols/lenses/readability.md
 )
