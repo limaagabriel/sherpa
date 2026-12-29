@@ -1,14 +1,24 @@
 #!/usr/bin/env bash
-# Usage: test-publish-results.sh
-# Input:  none; fake issues in a temp FAKE_GH_DIR with fake-gh.sh first on PATH as `gh`, and a local
+# Usage: test-publish-results.sh [sha1|sha256]
+# Input:  the object format of the claims, none for both at once; fake issues in a temp FAKE_GH_DIR with fake-gh.sh first on PATH as `gh`, and a local
 #   bare repo, reached through url.<path>.insteadOf, that holds the claims. Needs git, yq and iconv.
 #   Never touches the network.
-# Output: "PASS: all publish cases" or FAIL lines plus "FAILED".
+# Output: per format, "PASS: all publish cases (<format>)" or FAIL lines plus "FAILED (<format>)".
 # Exit:   0 when every case passes, 1 otherwise.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+if [ $# -eq 0 ]; then
+  # at once, as one after the other would take twice as long
+  bash "$here/test-publish-results.sh" sha1 >"$tmp/sha1" 2>&1 & first=$!
+  bash "$here/test-publish-results.sh" sha256 >"$tmp/sha256" 2>&1 & second=$!
+  rc=0; wait "$first" || rc=1; wait "$second" || rc=1
+  cat "$tmp/sha1" "$tmp/sha256"
+  exit "$rc"
+fi
+format=$1
+case $format in sha1) hex=40 ;; sha256) hex=64 ;; *) echo "usage: test-publish-results.sh [sha1|sha256]" >&2; exit 2 ;; esac
 fail=0
 source "$here/../../../lib/assert.sh"
 source "$here/publish-results.sh"
@@ -16,6 +26,7 @@ source "$here/publish-results.sh"
 export HOME="$tmp/home" GIT_CONFIG_NOSYSTEM=1 GIT_ALLOW_PROTOCOL=file
 export SHERPA_CONFIG_DIR="$tmp/config" FAKE_GH_DIR="$tmp/gh"
 unset XDG_CONFIG_HOME GIT_CONFIG_GLOBAL
+export GIT_DEFAULT_HASH=$format # of the claims repo and of a claim taken in it
 url=https://github.invalid/o/r
 mkdir -p "$HOME" "$tmp/bin"
 ln -s "$here/fake-gh.sh" "$tmp/bin/gh"
@@ -52,7 +63,7 @@ reopen() { # [<actor>]
 }
 
 # --- publishing ---
-sha() { printf '%040d' "$1"; }
+sha() { printf '%0*d' "$hex" "$1"; }
 body="$tmp/body"
 put() { printf '%s' "$1" >"$body"; } # <text>: the next body file, byte for byte
 publish() { # <n> <stage> <kind> <action> <run number> [<why>] [<code>]
@@ -328,6 +339,7 @@ bad kind 14 frame oops approval - "$good"
 bad action 14 frame gate later - "$good"
 bad code 14 frame gate approval abc "$good"
 bad run 14 frame gate approval - abc
+for length in 39 41 63 65; do bad "run of $length" 14 frame gate approval - "$(hex=$length sha 14)"; done
 rm "$body"
 bad body 14 frame gate approval - "$good"
 rc=0; github_issues_publish nope 14 frame gate approval "$body" "" - "$good" 2>/dev/null || rc=$?
@@ -518,6 +530,10 @@ finish x 22
 assert_exit "finish, bad n: exit" "$rc" 3
 rc=0; github_issues_publish_finish p 22 abc 2>/dev/null || rc=$?
 assert_exit "finish, bad run: exit" "$rc" 3
+for length in 39 41 63 65; do
+  rc=0; github_issues_publish_finish p 22 "$(hex=$length sha 22)" 2>/dev/null || rc=$?
+  assert_exit "finish, run of $length: exit" "$rc" 3
+done
 rc=0; github_issues_publish_finish nope 22 "$(sha 22)" 2>/dev/null || rc=$?
 assert_exit "finish, bad project: exit" "$rc" 3
 
@@ -604,5 +620,5 @@ finish 47 47
 assert_exit "project finish, unknown column: exit" "$rc" 3
 assert_eq "project finish, unknown column: nothing written" "$(writes)" ""
 
-if [ "$fail" -eq 0 ]; then echo "PASS: all publish cases"; else echo "FAILED"; fi
+if [ "$fail" -eq 0 ]; then echo "PASS: all publish cases ($format)"; else echo "FAILED ($format)"; fi
 exit "$fail"

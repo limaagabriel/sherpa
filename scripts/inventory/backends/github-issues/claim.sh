@@ -7,14 +7,16 @@
 #   github_issues_claim_stage <repository-url> <n> <sha>
 # Input:  a claim is the git ref refs/sherpa/claims/<n> in the issues repo; it exists only while one
 #   machine holds issue <n>. Git logs in through `gh auth git-credential` and never prompts.
+#   SHA-1 and SHA-256 repositories both work: take reads the format from the repository's HEAD (an
+#   empty one gets git's default), drop and stage from the length of <sha>.
 # Output: take writes <record-file> as one line, "<commit sha> <process group> <stage>", before it
 #   pushes. The commit is new each time, has no parent, and names only `sherpa`; its message says
 #   "stage <stage>", so another machine can tell what ran. take replaces any <record-file>, so settle
 #   an earlier one first. list prints one "<n> <sha>" line per claim. stage prints the <stage> the
 #   claim <sha> of issue <n> names.
 #   Failures print a reason on stderr.
-# Exit:   take: 0 taken, 1 not taken (the record is removed, unless GitHub could not be read to
-#   tell whether the push landed: then it is kept). holds: 0 the ref still equals the recorded sha,
+# Exit:   take: 0 taken, 1 not taken (the record is removed, or never written when HEAD cannot be
+#   read; it is kept only when GitHub could not be read to tell whether the push landed). holds: 0 the ref still equals the recorded sha,
 #   1 it does not or there is no record, 2 GitHub could not be read. drop: 0 deleted, 1 not (the ref
 #   is deleted only while it equals <sha>). list: 0, or 1 when GitHub could not be read. stage: 0, or
 #   1 when GitHub could not be read, the claim is no longer <sha>, or it does not name exactly one stage.
@@ -27,7 +29,16 @@ _github_issues_claim_git() { # <dir> <git args...>: git in <dir>, logged in thro
     git -C "$dir" -c credential.helper= -c 'credential.helper=!gh auth git-credential' "$@"
 }
 
-_github_issues_claim_why() { # <git stderr file>: the line that says why a push failed
+_github_issues_claim_init() { # <dir> <hash, or empty>: bare repo in <dir>, in the hash's object format
+  local format=()
+  case ${#2} in
+    40) format=(--object-format=sha1) ;;
+    64) format=(--object-format=sha256) ;;
+  esac
+  _github_issues_claim_git "$1" init -q --bare ${format[@]+"${format[@]}"} .
+}
+
+_github_issues_claim_why() { # <git stderr file>: the line that says why git failed
   grep -m1 -E '^( !|fatal:|remote:|error:)' "$1" || tail -n 1 "$1"
 }
 
@@ -36,7 +47,9 @@ github_issues_claim_take() {
     [[ $n =~ ^[1-9][0-9]*$ ]] || { echo "github-issues: not an issue number: $n" >&2; exit 1; }
     tmp=$(mktemp -d) || exit 1
     trap 'rm -rf "$tmp"' EXIT
-    _github_issues_claim_git "$tmp" init -q --bare . || exit 1
+    head=$(_github_issues_claim_git / ls-remote "$url" HEAD 2>"$tmp/err") ||
+      { echo "github-issues: claim for issue $n not taken: cannot read $url: $(_github_issues_claim_why "$tmp/err")" >&2; exit 1; }
+    _github_issues_claim_init "$tmp" "${head%%[[:space:]]*}" || exit 1
     tree=$(_github_issues_claim_git "$tmp" mktree </dev/null) || exit 1
     nonce=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n') && [ ${#nonce} -eq 32 ] || exit 1
     export GIT_AUTHOR_NAME=sherpa GIT_AUTHOR_EMAIL=sherpa@sherpa.invalid GIT_AUTHOR_DATE="$(date +%s) +0000"
@@ -67,11 +80,11 @@ github_issues_claim_holds() {
 
 github_issues_claim_drop() {
   ( url=$1 n=$2 sha=$3 ref=refs/sherpa/claims/$2
-    [[ $n =~ ^[1-9][0-9]*$ && $sha =~ ^[0-9a-f]{40}$ ]] ||
+    [[ $n =~ ^[1-9][0-9]*$ && $sha =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]] ||
       { echo "github-issues: not an issue number and a commit: $n $sha" >&2; exit 1; }
     tmp=$(mktemp -d) || exit 1
     trap 'rm -rf "$tmp"' EXIT
-    _github_issues_claim_git "$tmp" init -q --bare . || exit 1
+    _github_issues_claim_init "$tmp" "$sha" || exit 1
     # the lease makes this a compare-and-delete: another holder's claim stays
     _github_issues_claim_git "$tmp" push -q --force-with-lease="$ref:$sha" "$url" ":$ref" 2>"$tmp/err" ||
       { echo "github-issues: claim for issue $n not dropped: $(_github_issues_claim_why "$tmp/err")" >&2; exit 1; } )
@@ -89,7 +102,7 @@ github_issues_claim_stage() {
   ( url=$1 n=$2 sha=$3
     tmp=$(mktemp -d) || exit 1
     trap 'rm -rf "$tmp"' EXIT
-    _github_issues_claim_git "$tmp" init -q --bare . || exit 1
+    _github_issues_claim_init "$tmp" "$sha" || exit 1
     _github_issues_claim_git "$tmp" fetch -q "$url" "refs/sherpa/claims/$n" 2>/dev/null ||
       { echo "github-issues: cannot read the claim of issue $n" >&2; exit 1; }
     # the fetch brought the claim that is there now, so <sha> is missing when another replaced it
