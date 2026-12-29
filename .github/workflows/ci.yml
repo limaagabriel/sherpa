@@ -34,6 +34,9 @@ jobs:
       - name: Docs links
         run: bash scripts/ci/check-docs.sh
 
+      - name: Docs coverage
+        run: bash scripts/ci/check-docs-coverage.sh
+
       - name: Shared rules inlined
         run: bash scripts/agents/build-rules.sh --check
 
@@ -102,6 +105,9 @@ jobs:
 
       - name: Docs links test
         run: bash scripts/ci/test-check-docs.sh
+
+      - name: Docs coverage test
+        run: bash scripts/ci/test-check-docs-coverage.sh
 
       - name: Twin generator test
         run: bash scripts/agents/test-build-twins.sh

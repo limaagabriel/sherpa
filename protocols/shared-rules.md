@@ -67,7 +67,7 @@ Tests that only assert against their own mocks, or that would pass with wrong lo
 Args start with `--unattended` → read `${CLAUDE_PLUGIN_ROOT}/protocols/unattended.md` first; it overrides every ask/wait in this skill.
 
 ## docs-update
-A change to how something is built, tested, invoked, or behaves needs a matching README/docs update.
+A change to how something is built, tested, invoked, or behaves needs a matching README/docs update, put where the repo's own rules say that text goes, if they say.
 
 ## step-verdict
 **Aim confidence at the diff, not your verdict.** Classify every failure you find, three-way — an

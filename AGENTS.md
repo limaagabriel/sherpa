@@ -32,6 +32,49 @@ the workflow; sherpa offers the tools.
   `docs/board-github.md`, `docs/board-github-projects.md`, `docs/board-reference.md` and
   `docs/board-trust.md`.
 
+## Where docs go
+
+`README.md` is the start page: it indexes every user feature, and each feature is explained once, on
+a topic page.
+
+| Kind of text | Page |
+|---|---|
+| What sherpa is, quick install, one index row per user feature | `README.md` |
+| Install steps per tool, models on pi and opencode | `docs/install.md` |
+| A skill: when to use it, how to call it, what you get | `docs/skills.md` |
+| Terms in a frame, plan or build report, the reviewers | `docs/reading-plans.md` |
+| Board: what all kinds share, and the local kind | `docs/board.md` |
+| Board on GitHub issues | `docs/board-github.md` |
+| What a GitHub project board does differently | `docs/board-github-projects.md` |
+| Board settings keys, commands, options, exit codes, variables | `docs/board-reference.md` |
+| Board safety and trust | `docs/board-trust.md` |
+| Project rules: packs, guardrails, pack skills | `packs/README.md` |
+| Contributor notes | `AGENTS.md`, `scripts/README.md` (scripts) |
+| Per-tool notes: Codex and pi roles, tool equivalents | `.codex/agents/README.md`, `.pi/agents/README.md`, `protocols/harness/` |
+
+| Content | Format |
+|---|---|
+| A task to do | numbered steps, one action each, with the command in a code block |
+| Options, keys, arguments, statuses | a table, one row per item |
+| A skill | the fixed entry: **Use it when**, **Call it**, **Arguments**, **You get**, **Example** |
+| How parts relate | one small plain-text diagram (readable in a terminal and by an agent; no Mermaid) |
+| Safety | bullets, one risk each |
+| Any `docs/` page | line 1 is the title, then one `For:` line naming the reader and what the page answers; a contents list when the page is over 100 lines; headings name a task or a thing |
+
+1. A new user feature gets one row in the README index and one home for its detail.
+2. Change the existing text; do not add a second telling.
+3. Add a page only when no page owns the topic, and link it from the README.
+
+CI checks (`scripts/ci/check-docs.sh`, `check-docs-coverage.sh`): relative links and anchors in
+`README.md`, `AGENTS.md`, `packs/README.md` and `docs/*.md`; that the README links every `docs/`
+page; that each user skill has its heading in `docs/skills.md`; that each command and `--option` in
+the usage lines of `bin/sherpa` has its table row in `docs/board-reference.md`; that each user skill
+and command (not `sherpa help`) is named under the README's `## Find a feature`; and that the README
+is at most 150 lines. It does not check the formats, the three rules, or
+`settings.yaml` keys: add a new key to `docs/board-reference.md` yourself. The limit of 150 leaves
+room for new index rows but not for detail, because the README once grew from 123 to 894 lines that
+way: at the limit, move text to its page instead of raising it.
+
 ## Versioning
 
 Bump the plugin version on every new commit to `main`. CI enforces lockstep across four files,

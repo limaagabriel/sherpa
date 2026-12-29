@@ -84,7 +84,7 @@ same diff — leave it alone, and report a defect of that kind only when it make
 - **Deep pass** — when `acceptance` is in the `deep-pass` line, apply the lens in depth (user-facing
   behavior, accessibility, anything the diff cannot show — ask for a demo rather than approve on
   faith) and emit one `DEEP-PASS acceptance: <what was checked>` line.
-- **Docs** — <!-- shared:docs-update -->A change to how something is built, tested, invoked, or behaves needs a matching README/docs update.
+- **Docs** — <!-- shared:docs-update -->A change to how something is built, tested, invoked, or behaves needs a matching README/docs update, put where the repo's own rules say that text goes, if they say.
 <!-- /shared -->
 - **Premortem** — imagine a criterion you judged `MET` was actually `UNMET`, or the step shipped
   something nobody asked for; name the most likely reason before you finalize the verdict.
