@@ -160,7 +160,7 @@ argument after them.
 | `sherpa loop` | `sherpa loop <project>`: runs the queued tickets, pass after pass | `0`, `1`, `2`, `3`, `130`, `143` |
 | `sherpa board` | `sherpa board <project>`: prints the board | `0`, `1`, `2` |
 | `sherpa release` | `sherpa release <project> <issue number>`: frees a claimed issue of a GitHub board. Read [when it is safe](board-github.md#sherpa-board-and-sherpa-release) first | `0`, `1`, `2` |
-| `sherpa help` | prints the usage lines | `0` |
+| `sherpa help` | prints the usage lines, then `docs:` with the path of `docs/board.md` in the folder sherpa is installed in | `0` |
 
 ## Options
 

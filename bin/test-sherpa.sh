@@ -155,5 +155,11 @@ assert_contains "symlink board content" "$out" "GENERATED FILE - DO NOT EDIT THI
 out=$(cd "$tmp/z" && SHERPA_CONFIG_DIR="$cfg" bash ./sherpa board p 2>&1)
 assert_contains "relative invocation" "$out" "GENERATED FILE - DO NOT EDIT THIS!"
 [ -f "$cfg/inventory/p/board.md" ] || { echo "FAIL [symlink board file]: not written"; fail=1; }
+# help ends with the docs path of the real install, also with SHERPA_SCRIPTS pointing elsewhere
+out=$(SHERPA_SCRIPTS="$stubs" bash "$tmp/z/sherpa" help); rc=$?
+assert_exit "symlink help rc" "$rc" 0
+doc=$(printf '%s\n' "$out" | tail -n 1)
+case $doc in "docs: /"*) [ "${doc#docs: }" -ef "$root/docs/board.md" ] ;; *) false ;; esac ||
+  { echo "FAIL [symlink help docs]: last line is not the install's docs/board.md: $doc"; fail=1; }
 
 [ "$fail" -eq 0 ] && echo "PASS: all sherpa cases" || { echo "FAILED"; exit 1; }
