@@ -14,8 +14,9 @@
 #   A GitHub board is first checked (see backends/github-issues/setup.sh), then gets the labels it
 #   lacks: all of them on github-issues, sherpa:waiting and sherpa:running on github-projects.
 #   github-projects with a project URL (the flag or settings.yaml) joins that GitHub project: see
-#   github_project_setup_board in setup.sh for its columns, board view and automations. With no URL
-#   it creates a private GitHub project under the repository's owner, linked to the repository,
+#   github_project_setup_board in backends/github-projects/setup.sh for its columns, board view and
+#   automations. With no URL it creates a private GitHub project under the repository's owner, linked
+#   to the repository,
 #   prints its URL on stderr at once, writes settings.yaml right away and then sets it up the same
 #   way. Any later failure says to run again with --backend github-projects --backend-repository
 #   <url> --backend-project <url>, so no second project is made; that works whether or not
@@ -182,7 +183,7 @@ if [ "$have_github_project" -eq 1 ]; then
 fi
 
 if [ "$BACKEND_TYPE" != local ]; then
-  source "$here/backends/github-issues/setup.sh"
+  source "$here/backends/$BACKEND_TYPE/setup.sh"
   checkout=$repository
   if [ -e "$dir/settings.yaml" ]; then  # the board's own checkout, which need not be the one init runs in
     resolve_location "$conf" repository "" "$HOME" || die "$LOCATION_ERR"

@@ -89,8 +89,8 @@ run --bogus; assert_exit "unknown flag" "$rc" 2
 run a b; assert_exit "two names" "$rc" 2
 run --repository; assert_exit "--repository without value" "$rc" 2
 
-# github-projects flags that are refused before any GitHub call (backends/github-issues/test-setup.sh
-# has the rest, with a fake gh)
+# github-projects flags that are refused before any GitHub call
+# (backends/github-projects/test-setup.sh has the rest, with a fake gh)
 cwd="$tmp/elsewhere" run gp --repository "$repository" --backend github-projects
 assert_exit "github-projects without repository exit" "$rc" 1
 assert_contains "github-projects without repository msg" "$err" "needs --backend-repository"
