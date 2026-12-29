@@ -344,6 +344,136 @@ reset; mk frame T-1; dsettings "source: $tmp/missing-src.sh
 assert_exit "default ignores source exit" "$rc" 0; assert_eq "default ignores source" "$(count "$CTL/claude-runs" ran)" 1
 settings "bash $tmp/runner.sh"
 
+# --- progress lines on stderr
+# the last pass's stderr with the times and the seconds taken out; any other line stays as it is
+said() { sed -E -e 's/^[0-9]{2}:[0-9]{2}:[0-9]{2} p: /p: /' -e 's/(finished|failed) after [0-9]+s/\1 after Ns/' "$tmp/rerr"; }
+ran() { # <id> <stage> <how it ended> <failed count>: all a pass with that one ticket says
+  printf 'p: looking for queued tickets\n\np: %s: picked up for %s\np: %s: %s running in %s\np: %s: %s %s\n\np: pass finished: 1 run, %s failed' \
+    "$1" "$2" "$1" "$2" "$tmp/wt/$1" "$1" "$2" "$3" "$4"
+}
+
+reset; mk implement T-1; ctl out $'STATUS: GATE protocol=1\nx\n'; go
+assert_eq "log gate" "$(said)" "$(ran T-1 implement 'finished after Ns, waiting on you (review)' 0)"
+assert_eq "log gate: stdout" "$out" "TICKET $project/T-1 implement: gate"
+assert_exit "log gate: exit" "$rc" 0
+reset; mk frame T-1; ctl out $'STATUS: GATE protocol=1 actionNeeded=answers\nx\n'; go
+assert_eq "log gate: runner's action" "$(said)" "$(ran T-1 frame 'finished after Ns, waiting on you (answers)' 0)"
+reset; mk analyze T-1; ctl out $'STATUS: DONE protocol=1\nx\n'; go
+assert_eq "log done" "$(said)" "$(ran T-1 analyze 'finished after Ns, done' 0)"
+# a DONE that becomes a gate names the action the ticket got
+reset; mk shape T-1; ctl out $'STATUS: DONE protocol=1\nx\n'; go
+assert_eq "log done as gate" "$(said)" "$(ran T-1 shape "finished after Ns, waiting on you ($(ticket_get "$inv/shape/T-1.md" actionNeeded))" 0)"
+
+reset; mk frame T-1; ctl rc 3; go
+assert_eq "log failed" "$(said)" "$(ran T-1 frame 'failed after Ns: runner exited with code 3' 1)"
+assert_eq "log failed: stdout" "$out" "TICKET $project/T-1 frame: failed"
+assert_exit "log failed: exit" "$rc" 1
+reset; mk frame T-1; ctl out $'STATUS: FAILED protocol=1\nbad\n'; go
+assert_eq "log failed, no reason" "$(said)" "$(ran T-1 frame 'failed after Ns' 1)"
+# the backend turns a gate into failed: the line follows the final result
+reset; mk frame T-1; ctl out $'STATUS: GATE protocol=1\nx\n'; ctl hook 'rm "$TICKET_FILE"'; go
+assert_contains "log failed by the backend" "$(said)" $'p: T-1: frame failed after Ns\n\np: pass finished: 1 run, 1 failed'
+reset; mk analyze T-1; mk frame T-2; ctl rc 3; go
+assert_contains "log: failures counted" "$(said)" "p: pass finished: 2 run, 2 failed"
+assert_exit "log: two failures exit" "$rc" 1
+
+# the agent's words cannot drive the terminal: ESC, BEL, CR, DEL and a UTF-8 CSI, also one that
+# only forms once the bytes between its two halves are gone
+reset; mk frame T-1
+ctl out $'STATUS: \e]0;x\a\e[2J\rred\x7f \xc2\x9b31m \xc2\e\x9b \xc2\xc2\x80\x9b caf\xc3\xa9 \xe2\x80\x94 \\e[0m\n'; go
+assert_eq "log: control characters removed" "$(said)" \
+  "$(ran T-1 frame $'failed after Ns: unreadable STATUS line: STATUS: ]0;x[2Jred 31m   caf\xc3\xa9 \xe2\x80\x94 \\e[0m' 1)"
+# a very long line is cut to one short line, never inside a character; the ticket keeps all of it
+accents=$(yes é | head -n 100000 | tr -d '\n')
+for pad in '' x; do  # one of the two puts the cut inside a two-byte character
+  reset; mk frame T-1; ctl out "STATUS: $pad${accents}TAILEND"$'\n'; go
+  line=$(grep ' failed after ' "$tmp/rerr")
+  assert_eq "log long$pad: lines" "$(wc -l <"$tmp/rerr" | tr -d ' ')" 7
+  assert_contains "log long$pad: start kept" "$line" "unreadable STATUS line: STATUS: ${pad}éé"
+  [[ $line == *é... ]] || { echo "FAIL [log long$pad: cut and marked]"; fail=1; }
+  n=$(printf '%s' "$line" | wc -c)
+  [ "$n" -gt 480 ] && [ "$n" -le 520 ] || { echo "FAIL [log long$pad: length $n]"; fail=1; }
+  printf '%s' "$line" | iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1 || { echo "FAIL [log long$pad: broken UTF-8]"; fail=1; }
+  assert_contains "log long$pad: the ticket has it all" "$(sec "$inv/frame/T-1.md" last-run)" "${accents}TAILEND"
+done
+# no title and no body text, whatever happens to the ticket
+reset; mk frame T-1; mk shape T-2; ctl out $'STATUS: GATE protocol=1\nagent words\n'; ctl rc.T-2 1; go
+assert_not_contains "log: no title" "$rerr" "Title"
+assert_not_contains "log: no body" "$rerr" "body words"
+assert_not_contains "log: no output" "$rerr" "agent words"
+assert_eq "log: every line is stamped or empty" "$(grep -cvE '^([0-9]{2}:[0-9]{2}:[0-9]{2} p: .*)?$' "$tmp/rerr")" 0
+assert_eq "log: tickets in a row share an empty line" "$(grep -c '^$' "$tmp/rerr")" 3
+
+# both streams in one place: an empty line before and after each ticket's group, one between two
+reset; mk implement T-1; mk frame T-2; ctl out $'STATUS: GATE protocol=1\nx\n'
+bash "$here/run.sh" "$project" >"$tmp/rerr" 2>&1
+assert_eq "log: two tickets, one stream" "$(said)" "p: looking for queued tickets
+
+p: T-1: picked up for implement
+p: T-1: implement running in $tmp/wt/T-1
+p: T-1: implement finished after Ns, waiting on you (review)
+TICKET $project/T-1 implement: gate
+
+p: T-2: picked up for frame
+p: T-2: frame running in $tmp/wt/T-2
+p: T-2: frame finished after Ns, waiting on you (approval)
+TICKET $project/T-2 frame: gate
+
+p: pass finished: 2 run, 0 failed"
+# and stdout holds the TICKET lines only, byte for byte
+reset; mk implement T-1; mk frame T-2; ctl out $'STATUS: GATE protocol=1\nx\n'
+bash "$here/run.sh" "$project" >"$tmp/stdout" 2>/dev/null
+printf 'TICKET %s/T-1 implement: gate\nTICKET %s/T-2 frame: gate\n' "$project" "$project" | cmp -s - "$tmp/stdout" ||
+  { echo "FAIL [log: stdout bytes]: $(cat "$tmp/stdout")"; fail=1; }
+
+reset; go
+assert_eq "log: empty board" "$(said)" $'p: looking for queued tickets\np: nothing queued'
+assert_eq "log: empty board stdout" "$out" ""
+assert_exit "log: empty board exit" "$rc" 0
+reset; mk frame T-1 frame answers; mk backlog T-2; go
+assert_eq "log: nothing queued" "$(said)" $'p: looking for queued tickets\np: nothing queued'
+
+reset; mk frame T-1; ctl out $'STATUS: GATE protocol=1\nx\n'; settings "bash $tmp/runner.sh" "exit 1"; rm -rf "$tmp/wt"; go
+assert_eq "log: no worktree" "$(said)" \
+  $'p: looking for queued tickets\n\np: T-1: picked up for frame\np: T-1: frame failed after Ns: worktree: could not be prepared\n\np: pass finished: 1 run, 1 failed'
+settings "bash $tmp/runner.sh"
+
+# a closed or broken stderr never fails a pass
+reset; mk frame T-1; ctl out $'STATUS: GATE protocol=1\nx\n'
+out=$(bash "$here/run.sh" "$project" 2>&-); rc=$?
+assert_eq "log: closed stderr" "$rc|$out" "0|TICKET $project/T-1 frame: gate"
+reset; mk frame T-1; ctl out $'STATUS: GATE protocol=1\nx\n'
+exec 3> >(:); wait $!
+out=$(bash "$here/run.sh" "$project" 2>&3); rc=$?
+exec 3>&-
+assert_eq "log: broken stderr" "$rc|$out" "0|TICKET $project/T-1 frame: gate"
+
+# the duration counts from pickup to finish
+reset; mk frame T-1; ctl out $'STATUS: GATE protocol=1\nx\n'; ctl hook 'sleep 1'; go
+[[ $rerr =~ "finished after "[1-9]s ]] || { echo "FAIL [log: duration]: $rerr"; fail=1; }
+eval "$(sed -n '/^run_took()/,/^}/p' "$here/run.sh")"
+for pair in 0:0s 12:12s 59:59s 60:1m00s 1764:29m24s 3599:59m59s 3600:1h00m 3725:1h02m; do
+  assert_eq "duration ${pair%:*}" "$(run_took "${pair%:*}" 2>&1)" "${pair#*:}"
+done
+
+# a backend that skips a ticket, or gives a reason of more than one line (a copy of the scripts)
+cp -R "$here/.." "$tmp/copy"
+cat >"$tmp/copy/inventory/backends/local/backend.sh" <<'FAKE'
+backend_refresh() { echo refreshing >&2; }
+backend_begin() { [ "$1" != T-1 ] || { echo "fake: T-1 is not mine" >&2; return 1; }; }
+backend_worktree() { BACKEND_WHY=$'first\e[31m line\nsecond line'; return 1; }
+backend_finish() { echo "$3"; }
+backend_interrupt() { :; }
+FAKE
+copied() { out=$(bash "$tmp/copy/inventory/run.sh" "$project" 2>"$tmp/rerr"); rc=$?; }
+reset; mk frame T-1; copied
+assert_eq "log: all skipped" "$(said)" \
+  $'p: looking for queued tickets\nrefreshing\nfake: T-1 is not mine\np: T-1: skipped for frame\np: pass finished: 0 run, 0 failed'
+assert_eq "log: all skipped, stdout and exit" "$rc|$out" "0|"
+reset; mk frame T-1; mk frame T-2; copied
+assert_contains "log: skip, then a one-line reason" "$(said)" \
+  $'p: T-1: skipped for frame\n\np: T-2: picked up for frame\np: T-2: frame failed after Ns: first[31m line\n\np: pass finished: 1 run, 1 failed'
+
 # --- setup errors
 bash "$here/run.sh" nope >/dev/null 2>&1; assert_exit "unknown project" $? 1
 bash "$here/run.sh" >/dev/null 2>&1; assert_exit "no args" $? 2

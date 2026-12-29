@@ -761,8 +761,25 @@ case_project-claim-changed() { # <replaced|dropped>: between the list of claims 
   assert_eq "changed: claim" "$(git -C "$C/issues.git" for-each-ref --format='%(objectname)' refs/sherpa/claims)" "$new"
 }
 
+# the loop introduces the board it works on
+case_intro() {
+  run A loop p --once
+  assert_exit "issues: exit" "$rc" 0
+  assert_contains "issues: name" "$err" ": looping Demo (p)"
+  assert_contains "issues: board" "$err" "  board   github-issues, $url
+  code    $C/A/code
+"
+  assert_not_contains "issues: once" "$err" "next pass at"
+  on_project
+  run A loop p --once
+  assert_exit "project: exit" "$rc" 0
+  assert_contains "project: board" "$err" "  board   github-projects, $url, project $board_url
+  code    $C/A/code
+"
+}
+
 CASES=(board github-project-board unreachable leftout local bad release live posted recovered closed unreadable halfposted
-  taken late
+  taken late intro
   fail:1 fail:2 fail:3 fail:4 fail:5 fail:6
   project-board project-release project-moved project-ignored:bot project-ignored:backlog project-ignored:outsider project-ignored:archived project-ignored:nocard
   project-withdrawn:Backlog project-withdrawn:Done project-withdrawn:closed project-halfposted

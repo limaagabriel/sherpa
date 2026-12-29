@@ -15,6 +15,8 @@ sherpa="$here/sherpa"
 
 stubs="$tmp/stubs"; mkdir -p "$stubs/inventory"
 export SHERPA_SCRIPTS="$stubs" CALLS="$tmp/calls" CODES="$tmp/codes"
+export SHERPA_CONFIG_DIR="$tmp/conf"   # the loop's introduction reads the project's settings.yaml
+inv="$tmp/conf/inventory"; mkdir -p "$inv/p"
 for s in ensure-board build-board; do
   printf '#!/usr/bin/env bash\necho "%s $*" >>"$CALLS"\n[ "%s" = build-board ] && echo "$STUB_BOARD"\nexit "${STUB_RC:-0}"\n' \
     "$s" "$s" >"$stubs/inventory/$s.sh"
@@ -54,16 +56,107 @@ done
 codes 3; sherpa_run loop p --once
 assert_contains "once lock message" "$err" "another loop holds p"
 
-# loop says what it loops: "<name> (<project>)", or just the project when the name is the ID
+# loop introduces itself: "<name> (<project>)", or just the project when the name is the ID
+version=$(sed -n 's/^ *"version": *"\([0-9.]*\)".*/\1/p' "$root/package.json")   # not as bin/sherpa reads it
+stages_line="  stages  analyze, implement, shape, frame (in this order)"
+once_line="  passes  one, then exit"
+settings() { printf '%s\n' "$@" >"$inv/p/settings.yaml"; }
+intro_run() { codes 0; STUB_BOARD="$tmp/named.md" sherpa_run loop p --once; }
 printf '# Liferay Portal\n\ngenerated\n' >"$tmp/named.md"; printf '# p\n' >"$tmp/same.md"
-codes 0; STUB_BOARD="$tmp/named.md" sherpa_run loop p --once
-assert_contains "start line with a name" "$err" "sherpa: looping Liferay Portal (p)"
+
+settings 'backend:' '  type: local' 'repository:' '  path: /home/me/dev/personal/ada'
+intro_run
+assert_exit "intro rc" "$rc" 0
+assert_eq "intro, local board" "$err" "sherpa $version: looping Liferay Portal (p)
+  board   local, $inv/p
+  code    /home/me/dev/personal/ada
+$stages_line
+$once_line"
+assert_eq "intro ends with an empty line" "$(wc -l <"$tmp/err" | tr -d ' ') [$(tail -n 1 "$tmp/err")]" "6 []"
+assert_eq "intro stays off stdout" "$out" "pass-output"
+
+# a GitHub board shows its repository; a command from settings.yaml is never run, nor a source file
+printf 'touch "%s"\n' "$tmp/sourced" >"$tmp/source.sh"
+settings 'backend:' '  type: github-issues' '  repository: https://github.invalid/o/r.git' \
+  "source: $tmp/source.sh" 'repository:' "  command: touch '$tmp/ran'; echo /somewhere"
+intro_run
+assert_eq "intro, github-issues board" "$err" "sherpa $version: looping Liferay Portal (p)
+  board   github-issues, https://github.invalid/o/r
+  code    from repository.command in settings.yaml
+$stages_line
+$once_line"
+[ ! -e "$tmp/ran" ] || { echo "FAIL [intro runs no command]: repository.command ran"; fail=1; }
+[ ! -e "$tmp/sourced" ] || { echo "FAIL [intro runs no source]: the source file ran"; fail=1; }
+
+settings 'backend:' '  type: github-projects' '  repository: https://github.invalid/o/r' \
+  '  project: https://github.invalid/users/alice/projects/4' 'repository:' '  path: ~/code/$TICKET_DIR_X'
+TICKET_DIR_X=ada intro_run
+assert_eq "intro, github-projects board" "$err" "sherpa $version: looping Liferay Portal (p)
+  board   github-projects, https://github.invalid/o/r, project https://github.invalid/users/alice/projects/4
+  code    $HOME/code/ada
+$stages_line
+$once_line"
+
+# a missing or odd setting leaves out its line, and the pass still runs
+for odd in 'name: x' 'repository: /x' 'repository: {path: /a, command: echo /b}' \
+  'repository: {path: relative/dir}' 'repository: {path: /a/$SHERPA_NO_SUCH_VAR}' 'repository: [1]'; do
+  settings "$odd"; intro_run
+  assert_eq "no code line [$odd]" "$err" "sherpa $version: looping Liferay Portal (p)
+  board   local, $inv/p
+$stages_line
+$once_line"
+  assert_eq "pass runs [$odd]" "$rc $(runs)" "0 run p"
+done
+for odd in 'backend: {type: nope}' 'backend: {type: github-issues}' '{{ not yaml'; do
+  settings "$odd"; intro_run
+  assert_eq "no board line [$odd]" "$err" "sherpa $version: looping Liferay Portal (p)
+$stages_line
+$once_line"
+  assert_eq "pass runs [$odd]" "$rc $(runs)" "0 run p"
+done
+
+# values lose their control characters and stay one line each
+printf '# Ada\033[31m\r\tLovelace\n' >"$tmp/control.md"
+settings 'repository:' '  path: "/a\e[31mb\tc\x7f\u009bd\nsecond"'
+codes 0; STUB_BOARD="$tmp/control.md" sherpa_run loop p --once
+assert_eq "control characters" "$err" "sherpa $version: looping Ada[31mLovelace (p)
+  board   local, $inv/p
+  code    /a[31mbcd
+$stages_line
+$once_line"
+
+rm "$inv/p/settings.yaml"
 codes 0; STUB_BOARD="$tmp/same.md" sherpa_run loop p --once
-assert_contains "start line, name is the ID" "$err" "sherpa: looping p"
+assert_contains "intro, name is the ID" "$err" "sherpa $version: looping p"
 assert_not_contains "no repeated ID" "$err" "looping p (p)"
+assert_contains "intro, no settings file" "$err" "  board   local, $inv/p"
 codes 0; STUB_BOARD="$tmp/gone.md" sherpa_run loop p --once
-assert_contains "start line, no board file" "$err" "sherpa: looping p"
-assert_not_contains "start line stays off stdout" "$out" "looping"
+assert_contains "intro, no board file" "$err" "sherpa $version: looping p"
+
+# the number is left out when package.json cannot give it
+inst="$tmp/inst"; mkdir -p "$inst/bin" "$inst/scripts"
+cp "$sherpa" "$inst/bin/sherpa"; cp -R "$root/scripts/lib" "$inst/scripts/lib"
+for package in missing '{"name":"sherpa"}' '{ broken'; do
+  [ "$package" = missing ] || printf '%s\n' "$package" >"$inst/package.json"
+  codes 0; err=$(STUB_BOARD="$tmp/same.md" bash "$inst/bin/sherpa" loop p --once 2>&1 >/dev/null); rc=$?
+  assert_eq "no version [$package]" "$rc ${err%%$'\n'*}" "0 sherpa: looping p"
+done
+
+# two passes: one introduction, and the next pass is named between them only
+codes 0 2; STUB_BOARD="$tmp/same.md" sherpa_run loop p --every 1
+assert_eq "one intro over two passes" "$(grep -c ': looping ' "$tmp/err")" "1"
+assert_contains "passes line" "$err" "  passes  every 1 s, Ctrl-C to stop"
+assert_eq "one next-pass line" "$(grep -c ' p: next pass at ' "$tmp/err")" "1"
+assert_not_contains "next pass stays off stdout" "$out" "next pass"
+for args in "0 --once" "1 --once" "2 --once" "3 --once" "2" "3"; do
+  set -- $args
+  codes "$1"; shift; sherpa_run loop p "$@"
+  assert_not_contains "no next pass [$args]" "$err" "next pass"
+done
+# a stderr nobody reads does not stop the loop
+codes 0 0 2; bash "$sherpa" loop p --every 1 2>&1 >/dev/null | true; rc=${PIPESTATUS[0]}
+assert_exit "closed stderr pipe" "$rc" 2
+assert_eq "closed stderr pipe passes" "$(runs | wc -l | tr -d ' ')" "3"
 
 # loop keeps going after 0 and 1, stops on 2 and on 3
 codes 0 1 2; sherpa_run loop p --every 1
@@ -90,8 +183,17 @@ done
 
 # a signal stops the loop and its child, even while waiting
 codes 0
-bash "$sherpa" loop p --every 3071 >/dev/null 2>&1 & pid=$!
-started; sleep 0.5; kill -TERM "$pid"; wait "$pid"; rc=$?
+bash "$sherpa" loop p --every 3071 >/dev/null 2>"$tmp/err" & pid=$!
+started; sleep 0.5
+next=$(grep ' p: next pass at ' "$tmp/err")   # written before the wait, with the time it ends
+secs() { local h m s; IFS=: read -r h m s <<<"$1"; echo $((10#$h * 3600 + 10#$m * 60 + 10#$s)); }
+if [[ $next =~ ^([0-9:]{8})\ p:\ next\ pass\ at\ ([0-9:]{8})$ ]]; then
+  gap=$((($(secs "${BASH_REMATCH[2]}") - $(secs "${BASH_REMATCH[1]}") + 86400) % 86400))
+  case $gap in 3070 | 3071) ;; *) echo "FAIL [next pass time]: $next"; fail=1 ;; esac
+else
+  echo "FAIL [next pass line]: $next"; fail=1
+fi
+kill -TERM "$pid"; wait "$pid"; rc=$?
 assert_exit "TERM exit" "$rc" 143
 sleep 0.3; assert_eq "no wait left behind" "$(pgrep -f "sleep 3071" | wc -l | tr -d ' ')" "0"
 # a background job in a script starts with INT ignored, so give the loop a default INT first

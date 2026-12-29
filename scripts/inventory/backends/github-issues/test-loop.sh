@@ -118,13 +118,24 @@ given() { # <run number> <label> <earlier markers...>: the task, each earlier re
       { echo "FAIL [$l]: the $m section is not the result, byte for byte"; fail=1; }
   done
 }
+# the stderr of a pass with the times, the seconds taken and the worktree taken out: a quiet pass
+# says exactly its progress lines, and any other line stays and fails the comparison
+said() { # <machine>
+  sed -E -e 's/^[0-9]{2}:[0-9]{2}:[0-9]{2} p: /p: /' -e 's/(finished|failed) after [0-9hms]+/\1 after N/' \
+    -e 's|^(p: [^ ]+: [a-z]+ running in )/.*|\1WT|' "$C/err-$1"
+}
+ran() { # <n> <stage> <how it ended>: all that a pass which ran that one issue says
+  printf 'p: looking for queued tickets\n\np: sherpa-o-r-%s: picked up for %s\np: sherpa-o-r-%s: %s running in WT\np: sherpa-o-r-%s: %s %s\n\np: pass finished: 1 run, 0 failed' \
+    "$1" "$2" "$1" "$2" "$1" "$2" "$3"
+}
+nothing_said=$'p: looking for queued tickets\np: nothing queued'
 case_handoff() {
   issue 1 sherpa:frame
   pass A
   assert_exit "frame: exit" "$rc" 0
   assert_eq "frame: line" "$(cat "$C/out-A")" "TICKET p/sherpa-o-r-1 frame: gate"
   given 1 frame
-  assert_eq "frame: quiet" "$(cat "$C/err-A")" ""
+  assert_eq "frame: quiet" "$(said A)" "$(ran 1 frame 'finished after N, waiting on you (approval)')"
   assert_eq "frame: labels" "$(labels 1)" "sherpa:frame sherpa:waiting "
   assert_eq "frame: no commit, no branch" "$(branch 1)" none
   nothing_held frame A
@@ -1093,7 +1104,8 @@ case_project-backlog() {
   card 1 Backlog
   pass A
   assert_exit "exit" "$rc" 0
-  assert_eq "quiet" "$(cat "$C/out-A")$(cat "$C/err-A")$(runs)$(claims)" ""
+  assert_eq "quiet" "$(cat "$C/out-A")$(runs)$(claims)" ""
+  assert_eq "nothing but the pass" "$(said A)" "$nothing_said"
   assert_eq "no write" "$(cat "$FAKE_GH_DIR/writes.log")" ""
 }
 case_project-stages() { # Frame to closed, with a stop at each gate
@@ -1101,7 +1113,7 @@ case_project-stages() { # Frame to closed, with a stop at each gate
   card 1 Frame
   pass A
   assert_eq "frame: line" "$(cat "$C/out-A")" "TICKET p/sherpa-o-r-1 frame: gate"
-  assert_eq "frame: quiet" "$(cat "$C/err-A")" ""
+  assert_eq "frame: quiet" "$(said A)" "$(ran 1 frame 'finished after N, waiting on you (approval)')"
   parked frame "frame:1/1"
   assert_contains "frame: next" "$(posted 1)" \
     'Next: to accept, move the card to Shape. To ask for changes, comment and remove the `sherpa:waiting` label.'
@@ -1130,7 +1142,7 @@ case_project-stages() { # Frame to closed, with a stop at each gate
   assert_eq "runs" "$(runs)" "A frame B shape A implement B analyze "
   nothing_held closed B
   idle closed A
-  assert_eq "closed: no warning" "$(cat "$C/err-A")" ""
+  assert_eq "closed: no warning" "$(said A)" "$nothing_said"
 }
 case_project-outsiders() { # a bot's and a non-writer's moves start nothing
   on_project
@@ -1189,7 +1201,7 @@ case_project-closed-run() { # closed during the run: the workflow's move does no
   assert_not_contains "no warning" "$(cat "$C/err-A")" "is ignored"
   nothing_held closed A
   idle closed A
-  assert_eq "no warning later" "$(cat "$C/err-A")" ""
+  assert_eq "no warning later" "$(said A)" "$nothing_said"
 }
 case_project-send-back() {
   on_project
@@ -1213,7 +1225,7 @@ case_project-analyze-gate() { # <on|off>: then the card goes to Done, with auto-
   drag 1 Done
   assert_eq "state" "$(state 1)" "$([ "$1" = on ] && echo CLOSED || echo OPEN)"
   idle "in Done" B
-  assert_eq "no warning" "$(cat "$C/err-B")" ""
+  assert_eq "no warning" "$(said B)" "$nothing_said"
 }
 case_project-item-closed-off() { # no workflow moves the card of a closed issue
   on_project
