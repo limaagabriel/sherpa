@@ -191,9 +191,17 @@ IDs stay the same.
    sherpa loop <project> --once     # one pass, then exit
    ```
 
-   Each pass says on stderr what it is doing. Stdout holds only the `TICKET` lines.
+   The loop starts by saying which board and code it works on and how it will behave. After that,
+   each pass says what it is doing, and before each wait when the next pass starts. All of this is on
+   stderr; stdout holds only the `TICKET` lines.
 
    ```text
+   sherpa <version>: looping My App (myapp)
+     board   local, /home/me/.config/sherpa/inventory/myapp
+     code    /home/me/work/myapp
+     stages  analyze, implement, shape, frame (in this order)
+     passes  every 300 s, Ctrl-C to stop
+
    14:02:11 myapp: looking for queued tickets
    14:02:11 myapp: T-7: picked up for implement
    14:02:14 myapp: T-7: implement running in /home/me/work/T-7
@@ -201,7 +209,11 @@ IDs stay the same.
    TICKET myapp/T-7 implement: gate
 
    14:31:35 myapp: pass finished: 1 run, 0 failed
+   14:31:35 myapp: next pass at 14:36:35
    ```
+
+   On a GitHub board the `board` line has the repository URL (and the project URL) instead of a
+   folder. With `repository.command`, the `code` line names the setting; the command is not run.
 
    An empty line on stderr ends the lines of each ticket that was picked up.
 

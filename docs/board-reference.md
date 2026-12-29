@@ -75,7 +75,7 @@ output.
 ### name
 
 `name:` (optional) is a display label, such as `Liferay Portal`. It heads `board.md` and shows in
-the loop's start line (`sherpa: looping Liferay Portal (liferay)`). The folder name stays the ID,
+the loop's introduction (`sherpa <version>: looping Liferay Portal (liferay)`). The folder name stays the ID,
 used in paths and `TICKET` lines. Without a one-line text value, the ID is shown. `init` writes
 `name: <project>`.
 

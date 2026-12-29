@@ -16,8 +16,11 @@
 #   without it init creates one.
 #   loop  runs inventory/run.sh <project> once per pass, then waits --every seconds (a positive
 #   integer, default 300); --once makes one pass. First it checks the project with build-board.sh
-#   (which also refreshes board.md) and says "sherpa: looping <name> (<project>)" on stderr (name =
-#   the board's "# " heading). board runs inventory/build-board.sh <project> and prints the board;
+#   (which also refreshes board.md), then introduces itself once on stderr: "sherpa <version>:
+#   looping <name> (<project>)" (version from package.json; name = the board's "# " heading), the
+#   board, code, stages and passes lines, and an empty line. It runs no command from settings.yaml for
+#   this, and a missing or unusable value leaves out its line. Before each wait it writes
+#   "HH:MM:SS <project>: next pass at HH:MM:SS" on stderr. board runs inventory/build-board.sh <project> and prints the board;
 #   on a GitHub board (any backend but local) it runs show-board.sh, which reads GitHub and writes
 #   nothing in the project folder. release runs release-claim.sh of the same backend.
 # Exit:   init, board and release: the script's own code (board also 1 when a settings.yaml that names
@@ -48,8 +51,40 @@ stop() {  # kill the child's whole process group (each job leads its own under s
   exit "$1"
 }
 
+intro_line() { printf '  %-8s%s\n' "$1" "$(term_line "$2")"; }  # <label> <value>
+
+# Says which board and code the loop works on, and how it behaves. It only reads settings.yaml: no
+# command in it is ever run. The caller runs it in a subshell, so nothing here can stop the loop.
+introduce() { # <project> <board file> <once> <every>
+  local project=$1 board=$2 once=$3 every=$4 dir conf version name where path command
+  dir=$(inventory_dir)/$project conf=$dir/settings.yaml
+  # -r: yq writes JSON for a .json file, with quotes
+  version=$(yq -r '.version | select(type == "!!str")' "$root/package.json" 2>/dev/null) || version=
+  version=$(term_line "$version")
+  name=$(term_line "$(sed -n '1s/^# //p' "$board" 2>/dev/null)")  # the board's heading is the display name
+  case $name in ''|"$project") name=$project ;; *) name="$name ($project)" ;; esac
+  echo "sherpa${version:+ $version}: looping $name"
+  if settings_backend "$conf"; then
+    where=${BACKEND_REPOSITORY:-$dir}
+    [ -z "$BACKEND_GITHUB_PROJECT_URL" ] || where+=", project $BACKEND_GITHUB_PROJECT_URL"
+    intro_line board "$BACKEND_TYPE, $where"
+  fi
+  path=$(yq 'explode(.) | .repository.path // ""' "$conf" 2>/dev/null) || path=
+  command=$(yq 'explode(.) | .repository.command // ""' "$conf" 2>/dev/null) || command=
+  if [ -n "$command" ]; then
+    [ -n "$path" ] || intro_line code "from repository.command in settings.yaml"
+  elif [ -n "$path" ] && path=$(unset TICKET_ID; expand_path "$path") && [[ $path == /* ]]; then
+    intro_line code "$path"
+  fi
+  printf -v where '%s, ' "${LOOP_STAGES[@]}"
+  intro_line stages "${where%, } (in this order)"
+  if [ "$once" = 1 ]; then intro_line passes "one, then exit"
+  else intro_line passes "every $every s, Ctrl-C to stop"; fi
+  echo
+}
+
 cmd_loop() {
-  local project= once=0 every=300 rc board name
+  local project= once=0 every=300 rc board now next
   while [ $# -gt 0 ]; do
     case "$1" in
       --once) once=1; shift ;;
@@ -61,9 +96,8 @@ cmd_loop() {
   [ -n "$project" ] || usage
   case $every in ''|*[!0-9]*|0*) echo "sherpa: --every needs a positive integer" >&2; exit 2 ;; esac
   board=$(bash "$scripts/inventory/build-board.sh" "$project") || exit 2
-  name=$(sed -n '1s/^# //p' "$board" 2>/dev/null || true)  # the board's heading is the display name
-  case $name in ''|"$project") name=$project ;; *) name="$name ($project)" ;; esac
-  echo "sherpa: looping $name" >&2
+  source "$root/scripts/lib/inventory.sh"
+  (introduce "$project" "$board" "$once" "$every") >&2 || true
   set -m
   trap 'stop 130' INT; trap 'stop 143' TERM
   while :; do
@@ -72,6 +106,11 @@ cmd_loop() {
     child=
     [ "$rc" -ne 3 ] || echo "sherpa: another loop holds $project" >&2
     if [ "$once" = 1 ] || [ "$rc" -gt 1 ]; then exit "$rc"; fi
+    printf -v now '%(%s)T' -1
+    printf -v next '%(%H:%M:%S)T' $((now + every))
+    # in the background, as under set -m a foreground subshell would take the terminal, and Ctrl-C
+    run_log "next pass at $next" & child=$!
+    wait "$child" || true
     sleep "$every" & child=$!
     wait "$child" || true
     child=

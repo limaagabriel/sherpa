@@ -18,7 +18,7 @@
 #   Progress goes to stderr as `HH:MM:SS <project>: <text>` (local time): the pass starting; for each
 #   queued ticket, picked up or skipped, the worktree the runner starts in, and how it ended (with
 #   the time it took, and the action it waits on or the reason it failed, when run.sh has one); then
-#   the counts, or `nothing queued`. See run_log. Titles are never printed. After a ticket that was
+#   the counts, or `nothing queued`. See run_log (scripts/lib/inventory.sh). Titles are never printed. After a ticket that was
 #   picked up, past its TICKET line, one empty stderr line closes its group.
 # Exit:   0 pass finished; 1 a ticket failed, the backend could not refresh, or unknown project;
 #   2 usage, `tools` is not a list of one-line strings (checked only when no runner is set), or
@@ -47,24 +47,6 @@ run_stopped() { [ -z "$run_busy" ] || backend_interrupt "$run_busy" "$run_stage"
 trap 'run_stopped 130' INT
 trap 'run_stopped 143' TERM
 board() { bash "$here/build-board.sh" "$project" >/dev/null || true; }
-# One progress line on stderr. The text can hold agent-written words, so it is cut to 500 bytes (first,
-# as it can be 1 MB long), only its first line goes out, without control characters (C0, DEL, and C1
-# as UTF-8), and they cannot drive the terminal. The subshell keeps a broken or closed stderr (SIGPIPE
-# too) from failing the pass.
-run_log() { # <text>
-  local -x LC_ALL=C  # bytes, for this shell and for tr and sed
-  local text
-  text=${1:0:500}
-  if [[ ${#1} -gt 500 && $text != *$'\n'* ]]; then
-    # the cut can split a UTF-8 character: drop the last one
-    while [[ $text == *[$'\x80'-$'\xbf'] ]]; do text=${text%?}; done
-    [[ $text != *[$'\xc0'-$'\xff'] ]] || text=${text%?}
-    text+=...
-  fi
-  text=$(printf '%s' "${text%%$'\n'*}" | tr -d '\000-\037\177' |
-    sed -e :a -e $'s/\xc2[\x80-\x9f]//g' -e ta) || text=
-  (printf '%(%H:%M:%S)T %s: %s\n' -1 "$project" "$text" >&2 2>/dev/null) || true
-}
 run_took() { # <seconds>: 12s, 29m24s, 1h02m
   if [ "$1" -lt 60 ]; then echo "$1s"
   elif [ "$1" -lt 3600 ]; then printf '%dm%02ds\n' $(($1 / 60)) $(($1 % 60))
@@ -74,7 +56,7 @@ run_log "looking for queued tickets"
 backend_refresh || exit 1
 board; failed=0 run_queued= run_count=0
 
-for stage in analyze implement shape frame; do
+for stage in "${LOOP_STAGES[@]}"; do
   for f in "$dir/$stage"/*.md; do
     [ -f "$f" ] && [ "$(ticket_state "$f" "$project")" = queued ] || continue
     id=$(basename "$f" .md); task="$(cd "$(dirname "$f")" && pwd)/$id.md"

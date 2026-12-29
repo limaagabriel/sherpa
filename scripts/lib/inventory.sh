@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Usage: source scripts/lib/inventory.sh; ticket_state <file> <project> | ticket_get <file> <field> ...
 # Input:  tickets are <inventory_dir>/<project>/<stage>/<ID>.md; see scripts/lib/dirs.sh.
-# Output: STAGES (backlog, the middle stages named by LAYERS, done), PROTOCOL, ACTION_VALUES.
+# Output: STAGES (backlog, the middle stages named by LAYERS, done), LOOP_STAGES (the stages one
+#   pass runs, in that order), PROTOCOL, ACTION_VALUES.
 #   Functions (read side):
 #   section_of <stage|marker>  prints "<marker>|<heading>", e.g. "plan|## Plan"; takes a stage
 #                           or a marker name (frame plan implementation analysis last-run).
@@ -60,6 +61,10 @@
 #                           (rename aside, then mkdir); 1 when a live pass holds it or the race is lost.
 #   project_title <project>  prints settings.yaml `name` (the display label) when it is a one-line,
 #                           non-empty string, else the project ID; a missing or invalid file gives the ID.
+#   term_line <text>        prints <text> fit for a terminal: cut to 500 bytes (then "..."), its first
+#                           line only, without control characters.
+#   run_log <text>          writes `HH:MM:SS $project: <term_line text>` to stderr (local time; reads
+#                           the caller's $project). A broken or closed stderr is ignored.
 #   settings_repository_url <url>  sets BACKEND_REPOSITORY to the https URL of a repository, without
 #                           a trailing "/" or ".git"; 1 with the reason in BACKEND_ERR, which never
 #                           holds the URL. A URL with a login or token (user:token@host) is refused.
@@ -90,6 +95,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/dirs.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/source-cmd.sh"
 
 STAGES=(backlog "${LAYERS[@]}" done)
+LOOP_STAGES=(analyze implement shape frame)
 PROTOCOL=1
 BASE_TOOLS="Read,Grep,Glob,Edit,Write,Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git add:*),Bash(git commit:*)"
 ACTION_VALUES=(answers approval review decision fix)
@@ -346,6 +352,30 @@ settings_tools() {
   yq -e '(.tools // []) | ((type == "!!seq") and (([.[] | select((type != "!!str") or (length == 0) or test("\n"))] | length) == 0))' \
     "$1" >/dev/null 2>&1 || return 1
   local t; while IFS= read -r t; do TOOLS+=("$t"); done < <(yq '.tools // [] | .[]' "$1")
+}
+
+# The text can hold agent-written words, so it is cut to 500 bytes (first, as it can be 1 MB long),
+# only its first line goes out, without control characters (C0, DEL, and C1 as UTF-8), and they
+# cannot drive the terminal.
+term_line() { # <text>
+  local -x LC_ALL=C  # bytes, for this shell and for tr and sed
+  local text
+  text=${1:0:500}
+  if [[ ${#1} -gt 500 && $text != *$'\n'* ]]; then
+    # the cut can split a UTF-8 character: drop the last one
+    while [[ $text == *[$'\x80'-$'\xbf'] ]]; do text=${text%?}; done
+    [[ $text != *[$'\xc0'-$'\xff'] ]] || text=${text%?}
+    text+=...
+  fi
+  printf '%s' "${text%%$'\n'*}" | tr -d '\000-\037\177' | sed -e :a -e $'s/\xc2[\x80-\x9f]//g' -e ta
+}
+
+# One progress line on stderr. The subshell keeps a broken or closed stderr (SIGPIPE too) from
+# failing the caller.
+run_log() { # <text>
+  local text
+  text=$(term_line "$1") || text=
+  (printf '%(%H:%M:%S)T %s: %s\n' -1 "$project" "$text" >&2 2>/dev/null) || true
 }
 
 settings_repository_url() {
