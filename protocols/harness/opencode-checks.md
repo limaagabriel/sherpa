@@ -196,6 +196,7 @@ Same day, with a scripted model instead of a real one. Run: `opencode run --stan
 
 - The denied command was refused alone, inside a joined line (`git status && ...`), and inside a sherpa role.
 - The user's own top-level deny (`git blame *`) was also refused.
+- With a repo `opencode.json` that allows everything at the top level, the user's global deny (`git blame *`) no longer held, while the deny passed in `OPENCODE_CONFIG_CONTENT` (`git ls-remote *`) still did.
 - The ticket outside the worktree could be read.
 - Other commands ran.
 - A `question` call was cancelled and the run went on.

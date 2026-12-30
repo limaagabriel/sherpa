@@ -10,6 +10,7 @@ For: operators looking something up. What can `settings.yaml` hold, and what are
   - [source](#source)
   - [runner](#runner)
   - [The command the loop runs](#the-command-the-loop-runs)
+  - [agent](#agent)
 - [Commands](#commands)
 - [Options](#options)
 - [Exit codes](#exit-codes)
@@ -31,7 +32,8 @@ file. Keep it yours.
 | `worktree.pattern.path` | where each ticket's worktree goes ([worktree](#repository-and-worktree)) | `init` writes `<repo parent>/<project>-worktrees/$TICKET_ID` | `~/lp-worktrees/$TICKET_ID` |
 | `worktree.pattern.command` | prints that path, instead of `path` | none | `lp worktree path "$TICKET_ID"` |
 | `worktree.create` | the command that makes the worktree | `git worktree add -b "$TICKET_ID" "$TICKET_WORKTREE"` | `lp worktree add "$TICKET_ID"` |
-| `tools` | extra commands the headless agent may run ([tools](#tools)) | `[]` | `[Bash(npm test:*)]` |
+| `agent` | who runs a stage: `claude` or `opencode` ([agent](#agent)) | `claude` | `opencode` |
+| `tools` | extra commands the headless Claude Code agent may run ([tools](#tools)) | `[]` | `[Bash(npm test:*)]` |
 | `source` | files sourced before each shell command ([source](#source)) | none | `~/.local/share/lp/lp.sh` |
 | `runner` | replaces the whole default command ([runner](#runner)) | none: the [default command](#the-command-the-loop-runs) runs | `~/bin/my-runner` |
 | `backend.type` | where the tickets live: `local`, `github-issues` or `github-projects` | `local` (no `backend` key means the same) | `github-issues` |
@@ -91,8 +93,8 @@ used in paths and `TICKET` lines. Without a one-line text value, the ID is shown
 
 ### tools
 
-`tools:` (optional) is a list of extra commands the headless agent may run, added to the default
-`--allowedTools` (see [the command](#the-command-the-loop-runs)). Each entry is one line of text; a
+`tools:` (optional) is a list of extra commands the headless Claude Code agent may run, added to the
+default `--allowedTools` (see [the command](#the-command-the-loop-runs)). Each entry is one line of text; a
 value that is not a list, or an entry with a line break, stops the pass with exit 2. `init` writes
 `tools: []`.
 
@@ -111,7 +113,7 @@ Rules for `tools`:
   Use absolute paths or `~`.
 - The files are sourced in order, in the same shell as the command, before `repository.command`,
   `worktree.pattern.command`, `worktree.create` (or the default `git worktree add`) and `runner`.
-  They are not sourced before the default `claude -p` command.
+  They are not sourced before the default command (`claude -p` or `opencode run`).
 - Anything a file prints goes to stderr, never to a command's output, so it cannot break a path or
   the `STATUS:` line.
 - A missing file, or one whose sourcing fails, stops the ticket with
@@ -127,16 +129,16 @@ worktree with `TICKET_STAGE` and `TICKET_FILE` set (see
 [Environment variables](#environment-variables)), and `tools` is then ignored. It must print the
 `STATUS:` line.
 
-Only the default `claude -p` command is tested. For Codex CLI or pi, set a `runner`; it works if
-it reads `TICKET_STAGE` and `TICKET_FILE`, follows `protocols/unattended.md`, and prints the
-`STATUS:` line. That path is untested. Do not set an opencode `runner`: sherpa under opencode does not
-support unattended runs.
+Only the default commands are tested: `claude -p`, and `opencode run` with [`agent`](#agent). For
+opencode, set `agent` and not a `runner`. For Codex CLI or pi, set a `runner`; it works if it reads
+`TICKET_STAGE` and `TICKET_FILE`, follows `protocols/unattended.md`, and prints the `STATUS:` line.
+That path is untested.
 
 ### The command the loop runs
 
-Without `runner`, the loop runs this command in the ticket's worktree (it is run directly, not
-through a shell, so a `tools` entry is never read as shell code). `<stage>` is `frame`, `shape`,
-`implement` or `analyze`:
+Without `runner`, and with `agent: claude` (the default), the loop runs this command in the ticket's
+worktree (it is run directly, not through a shell, so a `tools` entry is never read as shell code).
+`<stage>` is `frame`, `shape`, `implement` or `analyze`. For opencode, see [agent](#agent).
 
 ```sh
 claude -p "/sherpa:<stage> --unattended \"<ticket file>\"" --permission-mode acceptEdits --add-dir "<folder of the ticket file>" --allowedTools "Read,Grep,Glob,Edit,Write,Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git add:*),Bash(git commit:*),<each tools entry>"
@@ -151,6 +153,43 @@ claude -p "/sherpa:<stage> --unattended \"<ticket file>\"" --permission-mode acc
 
 If you write your own `runner`, keep the prompt first. `--add-dir` and `--allowedTools` take every
 argument after them.
+
+### agent
+
+`agent:` (optional) says who runs a stage: `claude` (the default) or `opencode`. Any other value
+stops the pass with exit 2. A `runner` wins over `agent`, which is then ignored.
+
+`agent: opencode` needs `jq`, and opencode, logged in, with the [sherpa plugin](install.md#opencode).
+Without `jq`, the pass stops with exit 2. The agent runs with **no command limits**: read
+[Trust](board-trust.md) first.
+
+The loop runs this command in the ticket's worktree. `<stage>` and `<ticket file>` are as above:
+
+```sh
+env 'OPENCODE_CONFIG_CONTENT={"permissions":[{"action":"shell","resource":"git push *","effect":"deny"}]}' \
+  opencode run --standalone --archived --auto --format json \
+  "Load the \`sherpa-<stage>\` skill with the skill tool and follow it.
+
+Arguments: --unattended \"<ticket file>\""
+```
+
+| Part | What it does |
+|---|---|
+| `OPENCODE_CONFIG_CONTENT` | denies `git push *`. The loop sets it itself, and replaces a value you had set |
+| `--auto` | approves everything that is not denied |
+| `--format json` | lets the loop read the output. Only the last message counts, and only when it ended normally |
+| `--standalone` | uses a private opencode server, not the background service |
+| `--archived` | keeps the session out of your session list |
+
+- The stage runs on the model set in your opencode config
+  ([models](install.md#models-on-pi-and-opencode)).
+- `tools` has no effect. A badly formed `tools` still stops the pass.
+- There is no time limit. If your model provider hangs, the run hangs: stop it with Ctrl-C.
+- When `opencode run` fails, or gives no last message that counts, the failed-run report also holds
+  its last events (up to 5, each cut to 1,000 characters). They can hold tool output. They are not
+  posted to the GitHub issue.
+- Tested with opencode 2.6.7: all four stages on a local board, with one small ticket and a free
+  model. GitHub boards were tested only with a fake opencode.
 
 ## Commands
 
@@ -181,7 +220,7 @@ argument after them.
 |---|---|---|
 | `0` | with `--once`: the pass finished and no ticket failed | success |
 | `1` | with `--once`: a ticket failed, or the GitHub issues could not be read. Without `--once`, the loop goes on | refused or failed, with the reason on stderr. For example an unknown project; for `board`, also a non-local backend in `settings.yaml` that cannot be used |
-| `2` | bad usage, unknown project, or bad `tools` or `backend`. The loop stops | bad usage, such as an unknown option, or an issue number that is not a number |
+| `2` | bad usage, unknown project, bad `tools`, `agent` or `backend`, or `agent: opencode` without `jq`. The loop stops | bad usage, such as an unknown option, or an issue number that is not a number |
 | `3` | another pass holds the project's lock: it prints `another loop holds <project>` and stops | not used |
 | `130` | stopped by Ctrl-C | not used |
 | `143` | stopped by a TERM signal | not used |
