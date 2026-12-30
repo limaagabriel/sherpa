@@ -49,7 +49,9 @@ backlog → frame → shape → implement → analyze → done
 The `sherpa` command (`bin/sherpa`) is separate from the plugin.
 
 1. Install `bash`, `git`, and `yq` (v4+). Both kinds of GitHub board also need
-   [`gh` and more](board-github.md#set-up-each-machine).
+   [`gh` and more](board-github.md#set-up-each-machine). To run the stages, the loop also needs
+   Claude Code, or opencode with `jq` (see [`agent`](board-reference.md#agent)): logged in, with the
+   sherpa plugin. A board with its own [`runner`](board-reference.md#runner) needs neither.
 2. Install the CLI:
 
    ```sh
@@ -231,8 +233,8 @@ IDs stay the same.
 - Run one loop per project. A [GitHub board](board-github.md) can have one per machine, on several
   machines. If a pass finds the lock held by another pass, the loop stops with
   `another loop holds <project>` (exit 3).
-- A pass with a failed ticket does not stop the loop; it keeps going. Exit 2 (bad `tools` or
-  `backend`, unknown project, bad usage) does stop it. See all
+- A pass with a failed ticket does not stop the loop; it keeps going. Exit 2 (bad `tools`,
+  `agent` or `backend`, unknown project, bad usage) does stop it. See all
   [exit codes](board-reference.md#exit-codes).
 
 The board groups tickets like this:

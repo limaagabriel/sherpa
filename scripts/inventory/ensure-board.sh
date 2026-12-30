@@ -128,6 +128,7 @@ worktree:
     # command: lp worktree path "$TICKET_ID"
   # create: lp worktree add "$TICKET_ID"
   # default: git worktree add -b "$TICKET_ID" "$TICKET_WORKTREE"
+# agent: opencode  # who runs a stage (default: claude); opencode runs with no command limits
 # extra commands the headless agent may run, added to the default --allowedTools
 # (never allow git push), e.g.
 #   - Bash(./gradlew test:*)

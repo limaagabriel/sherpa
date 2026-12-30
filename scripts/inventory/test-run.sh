@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Usage: test-run.sh
-# Input:  none; builds a fake project, a git repo with worktrees, a runner and a fake `claude` (first
-#   on PATH) in a temp SHERPA_CONFIG_DIR (its path holds a space) and HOME. Needs yq and git.
+# Input:  none; builds a fake project, a git repo with worktrees, a runner, a fake `claude` and a fake
+#   `opencode` (first on PATH) in a temp SHERPA_CONFIG_DIR (its path holds a space) and HOME. Needs yq,
+#   jq and git.
 # Output: "PASS: all run cases" or FAIL lines plus "FAILED".
 # Exit:   0 when every case passes, 1 otherwise.
 set -u
@@ -317,6 +318,121 @@ for bad in $'tools: x\n' $'tools:\n  a: b\n' $'tools:\n  - "a\\nb"\n' $'tools:\n
 done
 reset; mk frame T-1; settings "bash $tmp/runner.sh"; printf 'tools: x\n' >>"$conf"; ctl out $'STATUS: GATE protocol=1\nx\n'; go
 assert_exit "bad tools ignored with runner" "$rc" 0
+settings "bash $tmp/runner.sh"
+
+# --- agent: opencode: a fake opencode first on PATH records its arguments and prints $CTL/events
+cat >"$tmp/bin/opencode" <<'FAKE'
+#!/bin/sh
+{ echo "cwd=$PWD stage=$TICKET_STAGE file=$TICKET_FILE stdin=$(cat | wc -c)"; for a; do echo "$a"; done; } >"$CTL/argv"
+printf '%s' "$OPENCODE_CONFIG_CONTENT" >"$CTL/config"
+echo "noise on stderr" >&2
+cat "$CTL/events"; exit "$(cat "$CTL/rc" 2>/dev/null || echo 0)"
+FAKE
+chmod +x "$tmp/bin/opencode"
+osettings() { dsettings "agent: opencode"$'\n'"${1:-}"; }  # [more yaml lines]
+text() { jq -cn --arg m "$1" --arg t "$2" '{type: "text", part: {type: "text", messageID: $m, text: $t}}'; }  # <message> <text>
+finish() { jq -cn --arg m "$1" --arg r "$2" '{type: "step_finish", part: {type: "step-finish", messageID: $m, reason: $r}}'; }  # <message> <reason>
+events() { cat >"$CTL/events"; }
+gate() { { text m1 "$1"; finish m1 stop; } | events; }  # <text>
+ostart() { reset; rm -f "$CTL/claude-runs"; mk frame T-1; osettings "${1:-}"; }  # [more yaml lines]
+failed_with() { # <label> <reason>
+  assert_exit "$1 exit" "$rc" 1
+  assert_eq "$1 parked" "$(ticket_get "$f" parked)/$(ticket_get "$f" actionNeeded)" "frame/fix"
+  assert_contains "$1 reason" "$(cat "$f")" "$2"
+}
+
+ostart; gate $'STATUS: GATE protocol=1 actionNeeded=answers\nfrom opencode'; go
+assert_exit "opencode exit" "$rc" 0; assert_eq "opencode print" "$out" "TICKET $project/T-1 frame: gate"
+assert_eq "opencode parked" "$(ticket_get "$f" parked)/$(ticket_get "$f" actionNeeded)" "frame/answers"
+assert_contains "opencode output" "$(sec "$f" frame)" "from opencode"
+assert_not_contains "opencode: no events in the ticket" "$(cat "$f")" "messageID"
+assert_eq "opencode cwd, env, stdin" "$(head -n1 "$CTL/argv")" "cwd=$tmp/wt/T-1 stage=frame file=$inv/frame/T-1.md stdin=0"
+assert_eq "opencode argv" "$(dargs)" "run
+--standalone
+--archived
+--auto
+--format
+json
+Load the \`sherpa-frame\` skill with the skill tool and follow it.
+
+Arguments: --unattended \"$inv/frame/T-1.md\""
+assert_eq "opencode deny rule" "$(cat "$CTL/config")" \
+  '{"permissions":[{"action":"shell","resource":"git push *","effect":"deny"}]}'
+[ ! -e "$CTL/claude-runs" ] || { echo "FAIL [agent opencode: claude ran]"; fail=1; }
+for stage in analyze implement shape; do
+  reset; mk "$stage" T-1; osettings; gate "STATUS: GATE protocol=1"; go
+  assert_eq "opencode $stage: print" "$out" "TICKET $project/T-1 $stage: gate"
+  assert_contains "opencode $stage: skill" "$(dargs)" "Load the \`sherpa-$stage\` skill"
+  assert_contains "opencode $stage: ticket path" "$(dargs)" "Arguments: --unattended \"$inv/$stage/T-1.md\""
+done
+# tools has no effect
+ostart $'tools:\n  - Bash(npm test:*)\n'; gate "STATUS: GATE protocol=1"; go
+assert_exit "opencode tools exit" "$rc" 0
+assert_not_contains "opencode tools unused" "$(cat "$CTL/argv" "$CTL/config")" "npm test"
+
+# only the last message counts, and only when it ended with stop
+ostart; { echo "not json"; echo '"a string"'; echo '{"type":"error","part":"x"}'
+  text m1 $'STATUS: DONE protocol=1\ninterim'; finish m1 stop; echo '{"type":"background_wait"}'
+  text m2 "STATUS: GATE protocol=1"; text m2 "last words"; finish m2 stop; echo "not json either"; } | events; go
+assert_eq "interim ignored" "$out" "TICKET $project/T-1 frame: gate"
+assert_contains "all texts of the last message" "$(sec "$f" frame)" "last words"
+assert_not_contains "interim text dropped" "$(cat "$f")" "interim"
+ostart; { text m1 "STATUS: GATE protocol=1"; finish m1 stop; finish m2 stop; } | events; go
+failed_with "last message without text" "no STATUS line in the output"
+assert_contains "events shown" "$(cat "$f")" "last opencode events:"
+for reason in tool-calls length; do
+  ostart; { text m1 "STATUS: GATE protocol=1"; finish m1 "$reason"; } | events; go
+  failed_with "ended by $reason" "no STATUS line in the output"
+done
+ostart; { text m1 "STATUS: GATE protocol=1"; finish m1 stop; text m2 "cut off"; } | events; go
+failed_with "last message unfinished" "no STATUS line in the output"
+ostart; printf 'STATUS: GATE protocol=1\nplain words\n' | events; go
+failed_with "no JSON at all" "no STATUS line in the output"
+assert_not_contains "no JSON: no gate section" "$(cat "$f")" "sherpa:frame"
+ostart; : | events; go; failed_with "no output" "no STATUS line in the output"
+assert_not_contains "no events to show" "$(cat "$f")" "last opencode events:"
+
+# more output than the size limit: the STATUS line at the end is still found
+ostart; { text m1 "$(printf 'x%.0s' {1..5000})"; finish m1 tool-calls
+  text m2 $'STATUS: GATE protocol=1\nthe end'; finish m2 stop; } | events
+SHERPA_MAX_OUTPUT=1000 go; assert_exit "long events exit" "$rc" 0; assert_contains "long events" "$(sec "$f" frame)" "the end"
+
+# a failed run: the code, its stderr and shortened events are in the ticket
+ostart; text m1 "$(printf 'y%.0s' {1..5000})" | events; ctl rc 3; go
+failed_with "opencode fails" "runner exited with code 3"
+assert_contains "stderr kept" "$(cat "$f")" "noise on stderr"
+assert_eq "events shortened" "$(grep '"messageID"' "$f" | wc -c | tr -d ' ')" 1001
+ostart; gate $'STATUS: GATE protocol=1\nsaid before failing'; ctl rc 1; go
+failed_with "a gate and a failure" "runner exited with code 1"
+assert_contains "last message kept" "$(cat "$f")" "said before failing"
+assert_contains "a failure shows the events" "$(cat "$f")" "last opencode events:"
+
+# a bad agent, or no jq, stops the pass (exit 2) before any ticket, and names the problem
+refused() { # <label> <text on stderr>
+  assert_exit "$1 exit" "$rc" 2; assert_contains "$1 msg" "$rerr" "$2"
+  [ ! -e "$CTL/argv" ] && [ ! -e "$CTL/claude-runs" ] || { echo "FAIL [$1: something ran]"; fail=1; }
+  assert_eq "$1: ticket untouched" "$(count "$f" parked)" 0
+  assert_eq "$1: still queued" "$(ticket_state "$f" "$project")" queued
+}
+for bad in codex Claude 'claude*' '"*"' '' '""' null '"null"' 5 false '[opencode]' '[]' '{a: opencode}'; do
+  reset; rm -f "$CTL/claude-runs"; mk frame T-1; dsettings "agent: $bad"$'\n'; go
+  refused "agent '$bad'" "agent must be claude or opencode"
+done
+mkdir -p "$tmp/nojq"
+for t in bash cat yq git dirname basename mktemp mkdir rm env; do ln -sf "$(command -v "$t")" "$tmp/nojq/$t"; done
+ostart; gate "STATUS: GATE protocol=1"
+out=$(PATH="$tmp/bin:$tmp/nojq" bash "$here/run.sh" "$project" 2>"$tmp/rerr" </dev/null); rc=$?; rerr=$(cat "$tmp/rerr")
+refused "no jq" "agent: opencode needs jq"
+
+# claude named, and a runner that wins over `agent`
+reset; mk frame T-1; dsettings $'agent: claude\n'; go
+assert_exit "agent claude exit" "$rc" 0; assert_eq "agent: claude" "$(dargs | tail -n1)" "$base"
+for agent in codex opencode; do
+  reset; mk frame T-1; settings "bash $tmp/runner.sh"; printf 'agent: %s\n' "$agent" >>"$conf"
+  ctl out $'STATUS: GATE protocol=1\nplain runner text\n'; go
+  assert_exit "runner over agent $agent" "$rc" 0; assert_eq "runner ran, agent $agent" "$(runs)" 1
+  assert_contains "runner output is not read as events" "$(sec "$f" frame)" "plain runner text"
+done
 settings "bash $tmp/runner.sh"
 
 # --- source: files are sourced before the runner (not before the default command); stdout stays out of STATUS

@@ -36,10 +36,10 @@ Known gap: the shell check is a list of patterns, not a sandbox. A command that 
 matching one still runs, for example `git diff --output=<file>` or `python3 -c`. The same is true
 under Claude Code.
 
-A `sherpa-*` role that is not defined gets only `read`, `grep` and `glob`. A call that names no agent
-is refused, for every agent. So if a future opencode changes this, it shows up as blocked tools:
-update or remove the sherpa plugin.
+A `sherpa-*` role that is not defined gets only `read`, `grep` and `glob`. A call with no agent is
+refused, for every agent. If a future opencode changes this, tools get blocked: update or remove sherpa.
 
-## Not supported
+## Unattended runs
 
-`--unattended`, and so anything that runs sherpa with nobody watching. Say so and stop.
+`--unattended` works: follow `protocols/unattended.md`. Never call `question` in such a run. Ending a
+turn to wait for roles does not end the run. Only the last message is read: put the `STATUS` line there.

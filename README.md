@@ -81,6 +81,7 @@ Pick the table that fits you.
 | Set up a GitHub project board | `sherpa init --backend github-projects --backend-repository <url>` | [Set up the project](docs/board-github-projects.md#set-up-the-project) |
 | Add a ticket | a markdown file, or a GitHub issue | [Local](docs/board.md#write-a-ticket), [issues](docs/board-github.md#a-first-issue), [project](docs/board-github-projects.md#add-a-ticket) |
 | Run the queued tickets | `sherpa loop <project>` | [Run it](docs/board.md#run-it) |
+| Run a board's stages with opencode | `agent: opencode` | [agent](docs/board-reference.md#agent) |
 | See where each ticket is | `sherpa board <project>` | [Run it](docs/board.md#run-it) |
 | Answer, approve or retry: local | move files, delete one line | [Your actions](docs/board.md#your-actions) |
 | Answer, approve or retry: GitHub issues | labels and comments | [On the issue](docs/board-github.md#what-you-do-on-the-issue) |

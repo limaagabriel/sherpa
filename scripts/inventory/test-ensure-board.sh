@@ -38,6 +38,8 @@ assert_eq "init stderr" "$err" ""
 assert_eq "tools empty list" "$(yq -o=json -I=0 '.tools' "$conf")" "[]"
 assert_eq "no runner key" "$(yq 'has("runner")' "$conf")" "false"
 assert_contains "runner comment" "$(cat "$conf")" "# runner: replaces the whole default command"
+assert_contains "agent comment" "$(cat "$conf")" "# agent: opencode"
+assert_eq "no agent key" "$(yq 'has("agent")' "$conf")" "false"
 assert_not_contains "no claude command" "$(cat "$conf")" "claude -p"
 assert_not_contains "no push allowed" "$(grep -v '^#' "$conf")" "git push"
 

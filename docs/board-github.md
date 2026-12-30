@@ -22,9 +22,10 @@ labels and comments move a ticket. Read [Trust](board-trust.md) before you start
 ## Set up each machine
 
 1. Install bash 4.2 or newer (macOS ships an older one), git 2.29 or newer, `yq` (v4+), `gh` (the
-   GitHub CLI) and the [`sherpa` CLI](board.md#install-the-cli). The machine also needs Claude Code, logged
-   in, with the sherpa plugin on the same version as the CLI, and `jq` (see [Install](install.md)),
-   unless it has a [`runner`](board-reference.md#settingsyaml) of its own.
+   GitHub CLI) and the [`sherpa` CLI](board.md#install-the-cli). The machine also needs Claude Code or
+   [opencode](board-reference.md#agent), logged in, with the sherpa plugin on the same version as the
+   CLI, and `jq` (see [Install](install.md)), unless it has a
+   [`runner`](board-reference.md#settingsyaml) of its own.
 2. Log in with a writer account: `gh auth login`.
 3. Check the git login for the code. The loop reads and pushes branches on `origin` (the remote
    your checkout was cloned from) with your normal git setup, and it cannot type a password. Run
@@ -115,8 +116,9 @@ Goes to GitHub:
   over the size limit), only the stage and a short reason. The limit is
   [`SHERPA_MAX_OUTPUT`](board-reference.md#environment-variables), 1,000,000 bytes by default;
 - the ticket's branch, to the code's `origin`, never forced. A stage without commits creates no
-  branch. The agent is told not to push, and the default command does not allow `git push`, but an
-  allow rule or `tools` entry of yours can (see [Trust](board-trust.md));
+  branch. The agent is told not to push. With Claude Code, the default command does not allow
+  `git push`, but an allow rule or `tools` entry of yours can. With opencode, not every way to push is
+  blocked (see [Trust](board-trust.md));
 - claims (see below), to the issues repository.
 
 Stays on the machine:

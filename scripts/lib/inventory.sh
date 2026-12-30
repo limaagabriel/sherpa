@@ -82,6 +82,8 @@
 #   settings_tools <settings-file>  sets the array TOOLS from the `tools` list (empty when absent);
 #                           1 and an empty TOOLS when `tools` is not a list or an entry is not a
 #                           one-line, non-empty string.
+#   settings_agent <settings-file>  sets AGENT, who runs a stage: claude (also without an `agent` key)
+#                           or opencode; 1 and an empty AGENT for anything else.
 #   default_cmd <stage> <ticket-file> [tool...]  sets the array DEFAULT_CMD: the default runner
 #                           command, `claude -p` with the prompt first, BASE_TOOLS plus each tool.
 #                           An array, so a tool entry is never read as shell code.
@@ -352,6 +354,12 @@ settings_tools() {
   yq -e '(.tools // []) | ((type == "!!seq") and (([.[] | select((type != "!!str") or (length == 0) or test("\n"))] | length) == 0))' \
     "$1" >/dev/null 2>&1 || return 1
   local t; while IFS= read -r t; do TOOLS+=("$t"); done < <(yq '.tools // [] | .[]' "$1")
+}
+
+settings_agent() {
+  AGENT=claude
+  ! yq -e 'has("agent") | not' "$1" >/dev/null 2>&1 || return 0
+  AGENT=$(yq -e '.agent | select((. == "claude") or (. == "opencode"))' "$1" 2>/dev/null) || { AGENT=; return 1; }
 }
 
 # The text can hold agent-written words, so it is cut to 500 bytes (first, as it can be 1 MB long),

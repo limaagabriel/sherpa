@@ -5,7 +5,7 @@
 #   (fake-gh.sh) and local bare repos for the claims and the code, all under one temp folder with
 #   its own HOME and git config. Runs run.sh as `sherpa loop` does, one process group per pass.
 #   The project-* cases turn both machines to a GitHub project board (on_project); each of those
-#   also fails on a write that could set a card's Status. Needs git, yq, ps. Never touches the network.
+#   also fails on a write that could set a card's Status. Needs git, yq, jq, ps. Never touches the network.
 # Output: "PASS: all loop cases" or FAIL lines, each with its case, plus "FAILED".
 # Exit:   0 when every case passes, 1 otherwise.
 set -u
@@ -177,6 +177,29 @@ case_handoff() {
   assert_not_contains "closed: board" "$(board B)" "sherpa-o-r-1"
   pass A
   assert_eq "closed: stays closed" "$(runs)" "A frame B shape A implement B analyze "
+}
+
+case_opencode() { # `agent: opencode` in place of the runner: only its last message is the posted result
+  local conf=$C/A/config/inventory/p/settings.yaml
+  sed -i.bak 's/^runner: .*/agent: opencode/' "$conf"
+  mkdir "$C/bin"; cat >"$C/bin/opencode" <<'EOF'
+#!/usr/bin/env bash
+text() { jq -Rsc --arg m "$1" '{type: "text", part: {messageID: $m, text: .}}'; }  # <message>, the text on stdin
+finish() { printf '{"type":"step_finish","part":{"messageID":"%s","reason":"stop"}}\n' "$1"; }  # <message>
+echo "interim words" | text m1; finish m1
+bash "$TOP/agent.sh" | text m2; finish m2
+EOF
+  chmod +x "$C/bin/opencode"; PATH=$C/bin:$PATH
+  issue 1 sherpa:frame
+  pass A
+  assert_exit "exit" "$rc" 0
+  assert_eq "line" "$(cat "$C/out-A")" "TICKET p/sherpa-o-r-1 frame: gate"
+  given 1 frame
+  assert_eq "labels" "$(labels 1)" "sherpa:frame sherpa:waiting "
+  assert_contains "result posted" "$(posted 1)" "result of frame by A"
+  assert_not_contains "only the last message" "$(posted 1)" "interim words"
+  assert_not_contains "no events posted" "$(posted 1)" "messageID"
+  nothing_held frame A
 }
 
 # ---------------------------------------------------------------- the writes of a run
@@ -1408,7 +1431,7 @@ cat "$CASE/result-$TICKET_STAGE"
 EOF
 }
 
-CASES=(handoff writes recovery-writes together taken finished-between held closed opted-out closed-unwritable
+CASES=(handoff opencode writes recovery-writes together taken finished-between held closed opted-out closed-unwritable
   closed-drop-fails crash-claim-unlisted
   released claim-unreadable issue-unreadable post-fails park-fails drop-fails unreadable-after-drop
   unwait-fails-once unwait-keeps-failing cut cut-crash push-refused push-refused-crash push-refused-unreadable branch-recreated

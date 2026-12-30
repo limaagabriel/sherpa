@@ -2,12 +2,25 @@
 
 For: anyone about to start a loop. What can the unattended agent do, and who can start it?
 
+- **Use the loop only on private repos where you trust everyone who can write to them. It is not a
+  sandbox.** This holds for Claude Code and for opencode. The agent reads your repo.
 - `runner`, `worktree.create`, `repository.command` and `worktree.pattern.command` run shell from
   `settings.yaml`. The `source` files run shell too: they are sourced before each of these commands,
-  and before the default `git worktree add`. `tools` widens what the unattended agent may run, and
-  the agent reads your repo. Use only repos you trust.
-- Without `runner`, the command shown under [settings](board-reference.md#settingsyaml) is exactly
-  what runs. Read it once before you start the loop.
+  and before the default `git worktree add`.
+- Without `runner`, the loop runs exactly the command shown for
+  [Claude Code](board-reference.md#the-command-the-loop-runs) or
+  [opencode](board-reference.md#agent). Read it once before you start the loop.
+- The unattended agent can edit any file in its worktree, including hook scripts that `git commit`
+  runs. Review the code at the `review` gate.
+- `## Last run`, `.last-run.txt` and `.lost-output.txt` files can hold secrets from stderr or
+  stdout. Do not share a ticket as it is.
+- Agent output is model text. Read it before you approve.
+
+These points are about Claude Code only (the default `agent`):
+
+- `tools` widens what the unattended agent may run.
+- The default command does not confine the agent to its worktree. In one test with claude 2.1.358
+  and the loop's flags, the `Write` tool and `git show --output=` wrote files outside it.
 - Claude Code's own allow rules apply too. They add to the command's `--allowedTools` and your
   `tools`. They come from your settings, including those saved for this repo. The allow rules in the
   repo's `.claude/settings.json` count once you have accepted Claude Code's trust question for the
@@ -27,11 +40,18 @@ For: anyone about to start a loop. What can the unattended agent do, and who can
   we did not test it.
 - Your own user-level hooks and MCP servers load too. This is from the Claude Code docs on
   [headless runs](https://code.claude.com/docs/en/headless); we did not test it.
-- The unattended agent can edit any file in its worktree, including hook scripts that `git commit`
-  runs. Review the code at the `review` gate.
-- `## Last run`, `.last-run.txt` and `.lost-output.txt` files can hold secrets from stderr or
-  stdout. Do not share a ticket as it is.
-- Agent output is model text. Read it before you approve.
+
+With [`agent: opencode`](board-reference.md#agent), the agent does **not** have Claude Code's limits:
+
+- **Everything that is not denied is approved**, so the agent can run any command as you, with your
+  logins. There is no list of allowed commands: `tools` has no effect.
+- A deny in your global opencode config holds, unless the repo's `opencode.json` allows the command,
+  or a rule on an agent (`agents.<name>.permissions`, in your config or the repo's) does.
+- The loop denies the plain `git push` command. Other ways to push are not blocked, and a rule on an
+  agent can override this deny too.
+- The repo's `.opencode/` plugins run when a stage starts. Its root `opencode.json` (or `.jsonc`) can
+  also load plugins and set rules. The agent can edit both, so read both before you start the loop,
+  and before you queue the next stage.
 
 On a [GitHub board](board-github.md) there is more:
 
@@ -39,12 +59,15 @@ On a [GitHub board](board-github.md) there is more:
   that runs the loop, and its branches are pushed to the code's `origin` with that machine's login.
   The two repositories can have different people.
 - **Labelling an outsider's issue approves its raw text**, for an agent that can edit, commit and run
-  anything that `tools` and your Claude Code allow rules allow. A test command runs code that the
-  agent just wrote, as your user and with your logins. That text can hold instructions that GitHub
-  does not show on the page, such as HTML comments. Click Edit on the issue to see it. Reload the
-  page just before you label: an edit made before the label counts as approved. Every stage label you
-  add approves the title and body as they are then, so check again each time. Opening your own issue
-  is safer.
+  commands: with Claude Code, what `tools` and your Claude Code allow rules allow; with opencode, any
+  command that is not denied. A test command runs code that the agent just wrote, as your user and
+  with your logins. That text can hold instructions that GitHub does not show on the page, such as
+  HTML comments. Click Edit on the issue to see it. Reload the page just before you label: an edit
+  made before the label counts as approved. Every stage label you add approves the title and body as
+  they are then, so check again each time. Opening your own issue is safer.
+- An agent that can call `gh` with your login (on opencode it can, unless a deny rule stops it) can
+  add stage labels, which count as a writer's. So it could start work on another issue, or approve its
+  own next stage with a call that runs after the stage ends (during the run, `sherpa:waiting` wins).
 - **The output of a good run, and of a failure the agent reports itself, is posted as written.** If
   it holds a secret, everyone who can read the issue sees it.
 - **CI can run on a pushed ticket branch before anyone reviewed it**, including CI files that the
@@ -62,8 +85,9 @@ A [GitHub project board](board-github-projects.md) has all of the above, and:
 - A script or a GitHub Action that uses a writer's own token counts as that writer.
 - **Code that the agent writes and that then runs as you** (a git hook, or a test command in
   `tools`) can call `gh` with your login and move cards, so it could approve its own next stage. A
-  `runner`, a `tools` entry or an allow rule that lets the agent call `gh` makes that direct. After
-  `init`, give the loop's login read-only access to projects:
+  `runner`, a `tools` entry or an allow rule that lets the agent call `gh` makes that direct. On an
+  opencode board, the agent can call `gh` directly unless a deny rule stops it. After `init`, give
+  the loop's login read-only access to projects:
 
   ```sh
   gh auth refresh -r project       # remove write access to projects

@@ -219,8 +219,8 @@ opencode shows no warning when `yq` is missing.
 
 **Known gaps**
 
-- No unattended runs (runs with nobody watching), so the [ticket board](board.md) loop cannot run on
-  opencode.
+- Unattended runs (the [ticket board](board.md) loop) have no command limits under opencode. To turn
+  them on, see [`agent`](board-reference.md#agent).
 - Waiting for the reviewers to report is an instruction to the model. The plugin does not enforce it.
 - The shell guard for read-only roles is a list of patterns, not a sandbox (same as Claude Code).
 
