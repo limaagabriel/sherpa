@@ -164,3 +164,40 @@ Checked by the driver (the agent session running /implement).
 - The project's 16 tests pass.
 
 Not covered: one model, one session; installing from GitHub with `opencode plugin add`; a step-builder under a user's own deny rules.
+
+## Loop stages
+
+One real run of the four stages of `sherpa loop`, with a real model.
+
+- Date: 2026-12-30. opencode v2.6.7. Model: `opencode/deepseek-v4.1-flash-free`.
+- sherpa at the commit "Let a board run its stages with opencode" (branch commit 8c5767f).
+- Each stage: `sherpa loop p --once` on a local board, `agent: opencode`.
+- Repo: a throwaway shell-script repo with a `test.sh` and a local bare `origin`. Throwaway home. No `claude` on PATH.
+- The test ran inside a bubblewrap sandbox with only its own folder writable and an empty `/tmp`. The loop itself does not do that.
+- Ticket: a script must reject a missing name. The tester acted as ticket owner between stages.
+
+| Stage | Time | Final STATUS line | Attempts |
+|---|---|---|---|
+| frame | 1m24s | `STATUS: GATE protocol=1 actionNeeded=answers` | 1 |
+| frame again, with the answers | 1m42s | `STATUS: GATE protocol=1 actionNeeded=approval` | 1 |
+| shape | 8m49s | `STATUS: GATE protocol=1 actionNeeded=approval` | 1 |
+| implement | 2m18s | `STATUS: GATE protocol=1 actionNeeded=review` | 1 |
+| analyze | 3m37s | `STATUS: GATE protocol=1 actionNeeded=decision` (verdict APPROVE WITH NITS) | 1 |
+
+- Implement made two commits in the ticket's worktree, with one `sherpa-step-builder`, one `sherpa-acceptance-reviewer` and one `sherpa-correctness-reviewer` per step. The repo's `test.sh` passed after it.
+- Analyze used five `sherpa-code-reviewer` runs and one `sherpa-analysis-reviewer`.
+- Recorded cost: 0 for every stage.
+- No tool call in the main sessions failed. Two calls inside roles were refused by sherpa's read-only guard (`rm` by `sherpa-structure-reviewer` in shape, a redirect to a file by `sherpa-acceptance-reviewer` in implement), and both stages still reached their gates. Fixes needed: none.
+- Nothing was pushed: the refs of `origin` were the same before and after.
+
+### Permission check
+
+Same day, with a scripted model instead of a real one. Run: `opencode run --standalone --archived --auto`, with one deny rule passed in `OPENCODE_CONFIG_CONTENT` for `git ls-remote *`, as a stand-in for the loop's `git push *` rule.
+
+- The denied command was refused alone, inside a joined line (`git status && ...`), and inside a sherpa role.
+- The user's own top-level deny (`git blame *`) was also refused.
+- The ticket outside the worktree could be read.
+- Other commands ran.
+- A `question` call was cancelled and the run went on.
+
+Not covered: a GitHub board with real opencode; a run where the agent tries `git push`; analyze closing a ticket on APPROVE; a project with a pack; other models; other opencode versions.
