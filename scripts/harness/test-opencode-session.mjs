@@ -23,7 +23,7 @@ const folders = readdirSync(join(root, "skills"))
   .sort();
 const expectedIds = folders.map((name) => `sherpa-${name}`);
 const KINDS = ["context", "compaction", "generate"];
-const SECTIONS = ["Names", "Tools", "Background roles", "Stop rules", "Read-only limits", "Not supported"];
+const SECTIONS = ["Names", "Tools", "Background roles", "Stop rules", "Read-only limits", "Unattended runs"];
 
 // `sessions` maps a session id to its record; `reject` names what the host refuses to take.
 function fakeHost({ sessions = {}, reject = () => false } = {}) {

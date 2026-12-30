@@ -1,20 +1,25 @@
 #!/usr/bin/env bash
 # Usage: run.sh <project>
-# Input:  <inventory_dir>/<project>/settings.yaml (`tools`, a list of extra allowed tools; `runner`,
-#   an optional shell command; `source`, files sourced before it (see scripts/lib/source-cmd.sh); plus
-#   what ensure-worktree.sh reads) and the tickets in the project's
-#   stage folders. Needs yq.
+# Input:  <inventory_dir>/<project>/settings.yaml (`agent`, claude (default) or opencode; `tools`, a
+#   list of extra allowed tools; `runner`, an optional shell command; `source`, files sourced before it
+#   (see scripts/lib/source-cmd.sh); plus what ensure-worktree.sh reads) and the tickets in the
+#   project's stage folders. Needs yq, and jq with `agent: opencode`.
 # Output: one pass: each ticket whose state is queued, stages analyze, implement, shape, frame in
 #   that order, runs in its worktree (TICKET_STAGE, TICKET_FILE exported, stdin /dev/null) the
 #   default command (default_cmd in scripts/lib/inventory.sh, run directly, no shell) with `tools`
-#   added to its --allowedTools, with no `source` files; or, when `runner` is set, `bash -c <runner>`
-#   after the `source` files, and `tools` is ignored. The output goes into the ticket (see ticket_apply_result) and the ticket is
-#   parked. Prints "TICKET <project>/<ID> <stage>: done|gate|failed" per ticket. Rebuilds board.md
-#   at the start and after each ticket. Holds <project>/.lock (pid, ticket ID) during the pass.
-#   A failed run keeps the runner's whole stdout in last-run; stdout is cut at $SHERPA_MAX_OUTPUT
-#   bytes (default 1000000). A write that fails parks the ticket (fix) and keeps the output in
-#   <ID>.lost-output.txt. The runner's first line starting "STATUS: " is parsed; lines before it
-#   are dropped. Storage goes through the board's backend (backend.sh holds the contract).
+#   added to its --allowedTools, with no `source` files; with `agent: opencode` that command is
+#   opencode_cmd's (scripts/lib/opencode.sh), `tools` has no effect (it approves all it does not deny)
+#   and only the last message counts as output (opencode_result); or, when `runner` is set,
+#   `bash -c <runner>` after the `source` files, and `agent` and `tools` are ignored. The output goes
+#   into the ticket (see ticket_apply_result) and the ticket is parked. Prints "TICKET
+#   <project>/<ID> <stage>: done|gate|failed" per ticket. Rebuilds board.md at the start and after
+#   each ticket. Holds <project>/.lock (pid, ticket ID) during the pass.
+#   A failed run keeps the runner's whole stdout in last-run; with `agent: opencode`, only the last
+#   message (if it ended with reason `stop`), and the last events, shortened, after its stderr.
+#   stdout is cut at $SHERPA_MAX_OUTPUT bytes (default 1000000). A write that fails parks the ticket
+#   (fix) and keeps the output in <ID>.lost-output.txt. The runner's first line starting "STATUS: "
+#   is parsed; lines before it are dropped. Storage goes through the board's backend (backend.sh
+#   holds the contract).
 #   Progress goes to stderr as `HH:MM:SS <project>: <text>` (local time): the pass starting; for each
 #   queued ticket, picked up or skipped, the worktree the runner starts in, and how it ended (with
 #   the time it took, and the action it waits on or the reason it failed, when run.sh has one); then
@@ -22,19 +27,27 @@
 #   stderr line comes before a picked-up ticket's lines and one after its TICKET line; two such tickets
 #   in a row share one.
 # Exit:   0 pass finished; 1 a ticket failed, the backend could not refresh, or unknown project;
-#   2 usage, `tools` is not a list of one-line strings (checked only when no runner is set), or
-#   settings.yaml names a backend that cannot be loaded; 3 pass already running.
+#   2 usage, `tools` is not a list of one-line strings, `agent` is not claude or opencode, or it is
+#   opencode and jq is missing (these three are checked only when no runner is set), or settings.yaml
+#   names a backend that cannot be loaded; 3 pass already running.
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 source "$here/../lib/inventory.sh"
+source "$here/../lib/opencode.sh"
 source "$here/backend.sh"
 
 [ $# -eq 1 ] || { echo "usage: run.sh <project>" >&2; exit 2; }
 project=$1; dir="$(inventory_dir)/$project"
 valid_id "$project" && [ -d "$dir" ] || { echo "run: unknown project: $project" >&2; exit 1; }
 runner=$(yq '.runner // ""' "$dir/settings.yaml" 2>/dev/null || true)
-[ -n "$runner" ] || settings_tools "$dir/settings.yaml" ||
-  { echo "run: settings.yaml: tools must be a list of one-line strings" >&2; exit 2; }
+AGENT=  # stays empty with a runner, which wins over `agent`
+if [ -z "$runner" ]; then
+  settings_tools "$dir/settings.yaml" ||
+    { echo "run: settings.yaml: tools must be a list of one-line strings" >&2; exit 2; }
+  settings_agent "$dir/settings.yaml" ||
+    { echo "run: settings.yaml: agent must be claude or opencode" >&2; exit 2; }
+  [ "$AGENT" != opencode ] || command -v jq >/dev/null || { echo "run: agent: opencode needs jq" >&2; exit 2; }
+fi
 backend_load "$project" || { echo "run: $BACKEND_ERR" >&2; exit 2; }
 
 lock=$dir/.lock
@@ -74,10 +87,13 @@ for stage in "${LOOP_STAGES[@]}"; do
       backend_worktree "$id" "$wt"; then
       if [ -n "$runner" ]; then source_cmd "$dir/settings.yaml" "$id" "$runner" && cmd=("${SHELL_CMD[@]}") ||
         cmd=(bash -c 'echo "$1" >&2; exit 1' bash "$SOURCE_ERR")
+      elif [ "$AGENT" = opencode ]; then opencode_cmd "$stage" "$task"; cmd=("${OPENCODE_CMD[@]}")
       else default_cmd "$stage" "$task" ${TOOLS[@]+"${TOOLS[@]}"}; cmd=("${DEFAULT_CMD[@]}"); fi
       run_log "$id: $stage running in $wt"
       (cd "$wt" && TICKET_STAGE=$stage TICKET_FILE=$task "${cmd[@]}" \
         </dev/null >"$tmp/out" 2>"$tmp/err") || rc=$?
+      # before the cap: it keeps the start of the output, and the last message is at the end
+      [ "$AGENT" != opencode ] || opencode_result "$tmp/out" "$tmp/err" "$rc"
       ticket_cap "$tmp/out"
       line=$(awk '/^STATUS: /{print; exit}' "$tmp/out")
       awk 'f{print} !f && /^STATUS: /{f=1}' "$tmp/out" >"$tmp/body"
